@@ -231,5 +231,6 @@ def to_excel(path: Path) -> Path:
 
 
 if __name__ == "__main__":
-    src = Path(sys.argv[1]) if len(sys.argv) > 1 else max((HERE / "results").glob("deepeval_*.json"))
+    src = Path(sys.argv[1]) if len(sys.argv) > 1 else max(
+        p for p in (HERE / "results").glob("deepeval_*.json") if not p.stem.endswith("_findings"))
     print(f"Excel report: {to_excel(src)}")
