@@ -1,0 +1,18 @@
+{"id": 1, "query": "How many claims are there in total?", "ground_truth": "26", "type": "simple"}
+{"id": 2, "query": "How many claims were denied, and what is the denial rate?", "ground_truth": "4 denied, 15.4%", "type": "simple"}
+{"id": 3, "query": "What are the denial reasons?", "ground_truth": "Out-of-network provider, Prior authorization missing, Service not medically necessary", "type": "simple"}
+{"id": 4, "query": "Which claim has the highest billed amount?", "ground_truth": "C1003 (Knee Arthroscopy, $9,500.00)", "type": "simple"}
+{"id": 5, "query": "What is the total billed amount across all claims?", "ground_truth": "$53,330.00", "type": "simple"}
+{"id": 6, "query": "What is the total amount paid by insurers?", "ground_truth": "$13,590.96", "type": "simple"}
+{"id": 7, "query": "What is the total patient responsibility?", "ground_truth": "$6,499.54", "type": "simple"}
+{"id": 8, "query": "Which payer paid the most in total?", "ground_truth": "MediShield Senior Plan ($5,918.00)", "type": "simple"}
+{"id": 9, "query": "Which department has the highest total billed amount?", "ground_truth": "Orthopedics ($19,320.00)", "type": "simple"}
+{"id": 10, "query": "Which claims are pending?", "ground_truth": "C1009, C1023", "type": "simple"}
+{"id": 11, "query": "What does patient Olivia Brandt owe on claim C1013?", "ground_truth": "$11.16", "type": "simple"}
+{"id": 12, "query": "Why was claim C1012 denied, and who is the patient?", "ground_truth": "Service not medically necessary; patient Tyrone Mills", "type": "simple"}
+{"id": 13, "query": "Which doctors have claims that were denied for missing prior authorization, and in which departments do they work?", "ground_truth": "Dr. Anita Rao (Cardiology), Dr. James Whitfield (Orthopedics)", "type": "multi_hop"}
+{"id": 14, "query": "How much money is tied up in denied claims, grouped by denial reason?", "ground_truth": "Out-of-network provider: $1,500.00; Prior authorization missing: $11,300.00; Service not medically necessary: $2,400.00", "type": "multi_hop"}
+{"id": 15, "query": "For patients covered by MediShield Senior Plan, what is the total insurer payment?", "ground_truth": "$5,918.00", "type": "multi_hop"}
+{"id": 16, "query": "Which Cardiology claims were denied, and for which diagnosis?", "ground_truth": "C1004 (Atherosclerotic heart disease of native coronary artery)", "type": "multi_hop"}
+{"id": 17, "query": "What is the total billed amount for patient Amara Njoku across all her claims, and which of her claims is still pending?", "ground_truth": "$10,850.00; pending: C1009", "type": "multi_hop"}
+{"id": 18, "query": "Which payers have denied claims, and how many each?", "ground_truth": "BlueHarbor Health: 2; Evergreen Mutual: 1; MediShield Senior Plan: 1", "type": "multi_hop"}

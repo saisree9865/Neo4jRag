@@ -1,0 +1,178 @@
+"""Build the knowledge graph in Neo4j and the chunk index in Azure AI Search."""
+import hashlib
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+from azure.search.documents.indexes.models import (
+    HnswAlgorithmConfiguration,
+    SearchableField,
+    SearchField,
+    SearchFieldDataType,
+    SearchIndex,
+    SimpleField,
+    VectorSearch,
+    VectorSearchProfile,
+)
+from pypdf import PdfReader
+
+from .clients import (
+    CHAT_MODEL, EMBED_DIMS, INDEX_NAME, NEO4J_DB,
+    embed, neo4j_driver, openai_client, search_client, search_index_client,
+)
+
+CHUNK_CHARS = 1500
+OVERLAP = 200
+
+EXTRACT_PROMPT = """Extract a knowledge graph from the text.
+Return JSON: {"entities":[{"name":str,"type":str,"description":str}],
+"relations":[{"source":str,"target":str,"type":str,"description":str}]}
+Rules: use canonical, specific entity names; relation "type" is UPPER_SNAKE_CASE;
+source/target must be names listed in entities; no invented facts."""
+
+
+def read_file(path: Path) -> str:
+    if path.suffix.lower() == ".pdf":
+        return "\n".join(p.extract_text() or "" for p in PdfReader(str(path)).pages)
+    return path.read_text(encoding="utf-8", errors="ignore")
+
+
+def chunk_text(text: str) -> list[str]:
+    text = re.sub(r"\s+", " ", text).strip()
+    step = CHUNK_CHARS - OVERLAP
+    return [text[i : i + CHUNK_CHARS] for i in range(0, len(text), step) if text[i : i + CHUNK_CHARS].strip()]
+
+
+def sha(s: str) -> str:
+    return hashlib.sha1(s.encode()).hexdigest()[:16]
+
+
+def norm(name: str) -> str:
+    return re.sub(r"\s+", " ", name.strip().lower())
+
+
+def extract(client, chunk: str) -> dict:
+    resp = client.chat.completions.create(
+        model=CHAT_MODEL,
+        response_format={"type": "json_object"},
+        messages=[{"role": "system", "content": EXTRACT_PROMPT}, {"role": "user", "content": chunk}],
+    )
+    try:
+        return json.loads(resp.choices[0].message.content)
+    except json.JSONDecodeError:
+        return {"entities": [], "relations": []}
+
+
+def ensure_neo4j_schema(session):
+    for q in (
+        "CREATE CONSTRAINT doc_id IF NOT EXISTS FOR (d:Document) REQUIRE d.id IS UNIQUE",
+        "CREATE CONSTRAINT chunk_id IF NOT EXISTS FOR (c:Chunk) REQUIRE c.id IS UNIQUE",
+        "CREATE CONSTRAINT entity_id IF NOT EXISTS FOR (e:Entity) REQUIRE e.id IS UNIQUE",
+    ):
+        session.run(q)
+
+
+def ensure_search_index():
+    idx = SearchIndex(
+        name=INDEX_NAME,
+        fields=[
+            SimpleField(name="id", type=SearchFieldDataType.String, key=True),
+            SearchableField(name="content", type=SearchFieldDataType.String),
+            SimpleField(name="source", type=SearchFieldDataType.String, filterable=True, facetable=True),
+            SimpleField(name="entities", type=SearchFieldDataType.Collection(SearchFieldDataType.String), filterable=True),
+            SearchField(
+                name="embedding",
+                type=SearchFieldDataType.Collection(SearchFieldDataType.Single),
+                searchable=True,
+                vector_search_dimensions=EMBED_DIMS,
+                vector_search_profile_name="vec-profile",
+            ),
+        ],
+        vector_search=VectorSearch(
+            algorithms=[HnswAlgorithmConfiguration(name="hnsw")],
+            profiles=[VectorSearchProfile(name="vec-profile", algorithm_configuration_name="hnsw")],
+        ),
+    )
+    search_index_client().create_or_update_index(idx)
+
+
+WRITE_GRAPH = """
+MERGE (d:Document {id:$doc_id}) SET d.name=$doc_name
+MERGE (c:Chunk {id:$chunk_id}) SET c.text=$text, c.index=$index
+MERGE (d)-[:HAS_CHUNK]->(c)
+WITH c
+UNWIND $entities AS e
+  MERGE (n:Entity {id:e.id})
+  ON CREATE SET n.name=e.name, n.type=e.type, n.description=e.description
+  MERGE (c)-[:MENTIONS]->(n)
+"""
+
+WRITE_RELS = """
+UNWIND $rels AS r
+MATCH (a:Entity {id:r.source}), (b:Entity {id:r.target})
+MERGE (a)-[x:`{rel_type}`]->(b)
+ON CREATE SET x.description=r.description
+"""
+
+
+def main(data_dir: str | None = None):
+    data_dir = Path(data_dir or os.getenv("DATA_DIR", "data"))
+    files = [p for p in data_dir.rglob("*") if p.suffix.lower() in {".pdf", ".txt", ".md"}]
+    if not files:
+        sys.exit(f"No .pdf/.txt/.md files found in {data_dir.resolve()}")
+
+    oai = openai_client()
+    ensure_search_index()
+    search = search_client()
+
+    with neo4j_driver() as driver, driver.session(database=NEO4J_DB) as session:
+        ensure_neo4j_schema(session)
+        for path in files:
+            doc_id = sha(str(path))
+            chunks = chunk_text(read_file(path))
+            print(f"{path.name}: {len(chunks)} chunks")
+            vectors = embed(oai, chunks)
+            docs = []
+            for i, (text, vec) in enumerate(zip(chunks, vectors)):
+                chunk_id = f"{doc_id}-{i}"
+                g = extract(oai, text)
+                ents = {}
+                for e in g.get("entities", []):
+                    if e.get("name"):
+                        ents[norm(e["name"])] = {
+                            "id": norm(e["name"]),
+                            "name": e["name"].strip(),
+                            "type": e.get("type", "Unknown"),
+                            "description": e.get("description", ""),
+                        }
+                rels = [
+                    {"source": norm(r["source"]), "target": norm(r["target"]),
+                     "type": re.sub(r"\W+", "_", r.get("type", "RELATED")).upper(),
+                     "description": r.get("description", "")}
+                    for r in g.get("relations", [])
+                    if r.get("source") and r.get("target") and norm(r["source"]) in ents and norm(r["target"]) in ents
+                ]
+                session.run(
+                    WRITE_GRAPH, doc_id=doc_id, doc_name=path.name, chunk_id=chunk_id,
+                    text=text, index=i, entities=list(ents.values()),
+                )
+                if rels:
+                    # Relationship types can't be query parameters, so write one batch per (sanitised) type
+                    by_type: dict[str, list] = {}
+                    for r in rels:
+                        by_type.setdefault(r["type"].strip("_") or "RELATED", []).append(r)
+                    for rel_type, batch in by_type.items():
+                        session.run(WRITE_RELS.replace("{rel_type}", rel_type), rels=batch)
+                docs.append({
+                    "id": chunk_id, "content": text, "source": path.name,
+                    "entities": list(ents), "embedding": vec,
+                })
+            for i in range(0, len(docs), 100):
+                search.merge_or_upload_documents(docs[i : i + 100])
+    print("Done.")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1] if len(sys.argv) > 1 else None)

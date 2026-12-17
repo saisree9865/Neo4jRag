@@ -1,0 +1,7 @@
+openai>=1.40
+certifi
+neo4j>=5.20
+azure-search-documents>=11.6.0
+azure-identity>=1.17
+pypdf>=4.0
+python-dotenv>=1.0

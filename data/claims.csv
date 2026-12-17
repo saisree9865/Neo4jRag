@@ -1,0 +1,27 @@
+claim_id,service_date,patient_id,patient,age,payer,plan_type,doctor,department,procedure_code,procedure,diagnosis_code,diagnosis,billed_amount,allowed_amount,insurer_paid,patient_responsibility,status,denial_reason
+C1001,2026-09-03,P001,Daniel Ortiz,58,BlueHarbor Health,PPO,Dr. Anita Rao,Cardiology,PR-202,Cardiac Stress Test,I25.10,Atherosclerotic heart disease of native coronary artery,1200,840.0,672.0,168.0,Paid,
+C1002,2026-09-05,P002,Priya Shah,45,Summit Care,HMO,Dr. Rachel Stein,Primary Care,PR-102,Annual Physical Exam,Z00.00,General adult medical examination without abnormal findings,260,161.2,145.08,16.12,Paid,
+C1003,2026-09-08,P003,Harold Jenkins,72,MediShield Senior Plan,Senior plan,Dr. James Whitfield,Orthopedics,PR-401,Knee Arthroscopy,M17.11,"Unilateral primary osteoarthritis, right knee",9500,5225.0,4180.0,1045.0,Paid,
+C1004,2026-09-10,P004,Linda Carver,67,MediShield Senior Plan,Senior plan,Dr. Anita Rao,Cardiology,PR-203,Echocardiogram,I25.10,Atherosclerotic heart disease of native coronary artery,1800,0.0,0.0,0.0,Denied,Prior authorization missing
+C1005,2026-09-12,P005,Marcus Bell,34,Evergreen Mutual,PPO,Dr. Maria Lopez,Emergency,PR-501,Emergency Visit Level 3,R07.9,"Chest pain, unspecified",1500,1020.0,765.0,255.0,Paid,
+C1006,2026-09-15,P006,Sofia Rossi,29,BlueHarbor Health,PPO,Dr. Yuki Tanaka,Radiology,PR-302,MRI Knee,M25.561,Pain in right knee,2400,1680.0,1344.0,336.0,Paid,
+C1007,2026-09-17,P007,Ken Watanabe,51,Evergreen Mutual,PPO,Dr. David Kim,Cardiology,PR-201,Electrocardiogram (ECG),I10,Essential (primary) hypertension,150,102.0,76.5,25.5,Paid,
+C1008,2026-09-20,P008,Amara Njoku,40,Summit Care,HMO,Dr. Samuel Okafor,Oncology,PR-602,Oncology Consultation,C50.911,Malignant neoplasm of unspecified site of right female breast,450,279.0,251.1,27.9,Paid,
+C1009,2026-09-22,P008,Amara Njoku,40,Summit Care,HMO,Dr. Samuel Okafor,Oncology,PR-601,Chemotherapy Session,C50.911,Malignant neoplasm of unspecified site of right female breast,5200,0.0,0.0,0.0,Pending,
+C1010,2026-09-25,P009,George Pappas,76,MediShield Senior Plan,Senior plan,Dr. David Kim,Cardiology,PR-202,Cardiac Stress Test,I25.10,Atherosclerotic heart disease of native coronary artery,1200,660.0,528.0,132.0,Paid,
+C1011,2026-09-28,P010,Emily Clark,38,Self-pay,No insurance,Dr. Maria Lopez,Emergency,PR-502,Emergency Visit Level 5,J18.9,"Pneumonia, unspecified organism",4200,3360.0,0.0,3360.0,Paid,
+C1012,2026-10-02,P011,Tyrone Mills,62,BlueHarbor Health,PPO,Dr. Yuki Tanaka,Radiology,PR-302,MRI Knee,M25.561,Pain in right knee,2400,0.0,0.0,0.0,Denied,Service not medically necessary
+C1013,2026-10-04,P012,Olivia Brandt,55,Summit Care,HMO,Dr. Rachel Stein,Primary Care,PR-101,"Office Visit, Established Patient",E11.9,Type 2 diabetes mellitus without complications,180,111.6,100.44,11.16,Paid,
+C1014,2026-10-06,P001,Daniel Ortiz,58,BlueHarbor Health,PPO,Dr. Anita Rao,Cardiology,PR-203,Echocardiogram,I25.10,Atherosclerotic heart disease of native coronary artery,1800,1260.0,1008.0,252.0,Paid,
+C1015,2026-10-09,P003,Harold Jenkins,72,MediShield Senior Plan,Senior plan,Dr. Rachel Stein,Primary Care,PR-101,"Office Visit, Established Patient",I10,Essential (primary) hypertension,180,99.0,79.2,19.8,Paid,
+C1016,2026-10-11,P005,Marcus Bell,34,Evergreen Mutual,PPO,Dr. James Whitfield,Orthopedics,PR-301,Knee X-ray,M25.561,Pain in right knee,320,217.6,163.2,54.4,Paid,
+C1017,2026-10-14,P007,Ken Watanabe,51,Evergreen Mutual,PPO,Dr. Maria Lopez,Emergency,PR-501,Emergency Visit Level 3,R07.9,"Chest pain, unspecified",1500,0.0,0.0,0.0,Denied,Out-of-network provider
+C1018,2026-10-16,P002,Priya Shah,45,Summit Care,HMO,Dr. Fatima Zahra,Primary Care,PR-101,"Office Visit, Established Patient",E11.9,Type 2 diabetes mellitus without complications,180,111.6,100.44,11.16,Paid,
+C1019,2026-10-19,P004,Linda Carver,67,MediShield Senior Plan,Senior plan,Dr. David Kim,Cardiology,PR-201,Electrocardiogram (ECG),I10,Essential (primary) hypertension,150,82.5,66.0,16.5,Paid,
+C1020,2026-10-22,P009,George Pappas,76,MediShield Senior Plan,Senior plan,Dr. Yuki Tanaka,Radiology,PR-303,CT Chest,J18.9,"Pneumonia, unspecified organism",2100,1155.0,924.0,231.0,Paid,
+C1021,2026-10-25,P008,Amara Njoku,40,Summit Care,HMO,Dr. Samuel Okafor,Oncology,PR-601,Chemotherapy Session,C50.911,Malignant neoplasm of unspecified site of right female breast,5200,3224.0,2901.6,322.4,Paid,
+C1022,2026-10-28,P006,Sofia Rossi,29,BlueHarbor Health,PPO,Dr. Rachel Stein,Primary Care,PR-102,Annual Physical Exam,Z00.00,General adult medical examination without abnormal findings,260,182.0,145.6,36.4,Paid,
+C1023,2026-11-02,P012,Olivia Brandt,55,Summit Care,HMO,Dr. David Kim,Cardiology,PR-202,Cardiac Stress Test,I25.10,Atherosclerotic heart disease of native coronary artery,1200,0.0,0.0,0.0,Pending,
+C1024,2026-11-05,P010,Emily Clark,38,Self-pay,No insurance,Dr. Fatima Zahra,Primary Care,PR-101,"Office Visit, Established Patient",E11.9,Type 2 diabetes mellitus without complications,180,144.0,0.0,144.0,Paid,
+C1025,2026-11-08,P011,Tyrone Mills,62,BlueHarbor Health,PPO,Dr. James Whitfield,Orthopedics,PR-401,Knee Arthroscopy,M17.11,"Unilateral primary osteoarthritis, right knee",9500,0.0,0.0,0.0,Denied,Prior authorization missing
+C1026,2026-11-10,P003,Harold Jenkins,72,MediShield Senior Plan,Senior plan,Dr. Yuki Tanaka,Radiology,PR-301,Knee X-ray,M17.11,"Unilateral primary osteoarthritis, right knee",320,176.0,140.8,35.2,Paid,
