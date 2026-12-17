@@ -50,8 +50,8 @@ h2 { font-size: 16px; margin: 0 0 2px; font-weight: 600; }
 button.theme { font: inherit; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--border);
   border-radius: 8px; padding: 6px 12px; cursor: pointer; }
 .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 20px; min-width: 0; }
-.row2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(560px, 1fr)); gap: 16px; }
-.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.row2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(560px, 100%), 1fr)); gap: 16px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 12px; }
 .kpi { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
 .kpi .label { color: var(--text-secondary); font-size: 13px; }
 .kpi .value { font-size: 30px; font-weight: 600; margin-top: 2px; }
@@ -110,7 +110,7 @@ table.data td.num { font-variant-numeric: tabular-nums; text-align: right; }
 .dbh { display: grid; grid-template-columns: 150px 1fr 1fr; gap: 14px; color: var(--text-secondary); font-size: 13px; font-weight: 600; }
 
 /* small multiples */
-.sm { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px 24px; }
+.sm { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 18px 24px; }
 .sm .brow, .sm .axis { --lab: 140px; --stat: 0px; grid-template-columns: var(--lab) 1fr 40px; }
 .sm h3 { font-size: 14px; margin: 0 0 4px; font-weight: 600; }
 
@@ -148,7 +148,7 @@ table.data td.num { font-variant-numeric: tabular-nums; text-align: right; }
 .stack div:hover, .stack div:focus { filter: brightness(1.15); }
 
 /* health */
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr)); gap: 10px; }
 .tile { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
 .tile .label { color: var(--text-secondary); font-size: 12px; }
 .tile .value { font-size: 22px; font-weight: 600; }
@@ -157,6 +157,16 @@ table.data td.num { font-variant-numeric: tabular-nums; text-align: right; }
 .meter .mt { height: 10px; border-radius: 5px; background: var(--seq-track); overflow: hidden; }
 .meter .mf { height: 10px; background: var(--seq-dark); border-radius: 5px; }
 
+@media (max-width: 760px) {
+  .viz-root { padding: 12px; }
+  .card { padding: 14px; }
+  .axis, .brow { --lab: 120px; --stat: 22px; gap: 6px; }
+  .stat span:last-child { display: none; }  /* icon only; PASS/FAIL stays in the tooltip and table */
+  .db, .dbh { grid-template-columns: 90px 1fr 1fr; gap: 8px; }
+  .lat { grid-template-columns: 96px 1fr 44px; gap: 6px; }
+  .lat .muted { display: none; }
+  .kpi .value { font-size: 24px; }
+}
 #tip { position: fixed; pointer-events: none; z-index: 10; max-width: 380px; background: var(--surface-1); color: var(--text-primary);
   border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; box-shadow: 0 4px 16px rgba(0,0,0,.15); font-size: 13px; }
 #tip strong { font-size: 15px; display: block; }
