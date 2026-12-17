@@ -39,10 +39,90 @@ def read_file(path: Path) -> str:
     return path.read_text(encoding="utf-8", errors="ignore")
 
 
+MIN_CHARS = 200
+HEADING = re.compile(r"^(#{1,6})\s+(.*\S)\s*$")
+
+
+def _sections(text: str) -> list[str]:
+    """Split markdown at headings. Each section keeps its heading and a 'parent > ...' context line."""
+    sections: list[str] = []
+    stack: list[tuple[int, str]] = []
+    buf: list[str] = []
+
+    def flush():
+        body = "\n".join(buf).strip()
+        if body and any(not HEADING.match(l) for l in body.splitlines()):
+            parents = [t for _, t in stack[:-1]] if stack and HEADING.match(body.splitlines()[0]) else [t for _, t in stack]
+            sections.append((f"[{' > '.join(parents)}]\n" if parents else "") + body)
+        buf.clear()
+
+    for raw in text.splitlines():
+        line = re.sub(r"[ \t]+", " ", raw).rstrip()
+        m = HEADING.match(line)
+        if m:
+            flush()
+            level = len(m.group(1))
+            while stack and stack[-1][0] >= level:
+                stack.pop()
+            stack.append((level, m.group(2)))
+        buf.append(line)
+    flush()
+    return sections
+
+
+def _split_long(text: str) -> list[str]:
+    """Split an oversized section at sentence/line boundaries into chunks of at most CHUNK_CHARS, with overlap."""
+    pieces: list[str] = []
+    for p in re.split(r"(?<=[.!?])\s+|\n+", text):
+        p = p.strip()
+        while len(p) > CHUNK_CHARS:  # no natural boundary: hard split
+            pieces.append(p[: CHUNK_CHARS])
+            p = p[CHUNK_CHARS - OVERLAP :]
+        if p:
+            pieces.append(p)
+
+    chunks, cur = [], ""
+    for p in pieces:
+        if cur and len(cur) + 1 + len(p) > CHUNK_CHARS:
+            chunks.append(cur)
+            tail = cur[-OVERLAP:]
+            cur = (tail[tail.find(" ") + 1 :] + " " + p) if " " in tail else p
+            if len(cur) > CHUNK_CHARS:
+                cur = p
+        else:
+            cur = f"{cur} {p}".strip()
+    if cur:
+        chunks.append(cur)
+    return chunks
+
+
 def chunk_text(text: str) -> list[str]:
-    text = re.sub(r"\s+", " ", text).strip()
-    step = CHUNK_CHARS - OVERLAP
-    return [text[i : i + CHUNK_CHARS] for i in range(0, len(text), step) if text[i : i + CHUNK_CHARS].strip()]
+    """Hybrid chunking: structure first (headings), then size limits (sentence split + overlap), merging tiny sections."""
+    chunks: list[str] = []
+    pending = ""
+    for sec in _sections(text) or [text.strip()]:
+        if not sec:
+            continue
+        if len(sec) > CHUNK_CHARS:
+            if pending:
+                chunks.append(pending)
+                pending = ""
+            chunks.extend(_split_long(sec))
+        elif len(sec) < MIN_CHARS and len(pending) + len(sec) + 2 <= CHUNK_CHARS:
+            pending = f"{pending}\n\n{sec}".strip()
+        else:
+            if pending and len(pending) + len(sec) + 2 <= CHUNK_CHARS and len(pending) < MIN_CHARS:
+                sec = f"{pending}\n\n{sec}"
+            elif pending:
+                chunks.append(pending)
+            pending = ""
+            if len(sec) < MIN_CHARS:
+                pending = sec
+            else:
+                chunks.append(sec)
+    if pending:
+        chunks.append(pending)
+    return [c for c in chunks if c.strip()]
 
 
 def sha(s: str) -> str:
@@ -118,6 +198,7 @@ ON CREATE SET x.description=r.description
 
 
 SUPPORTED = {".pdf", ".txt", ".md"}
+SKIP_PREFIXES = ("08_",)  # sample test questions: indexing them would leak answers into retrieval
 
 
 def load_documents(data_dir: str | None):
@@ -129,7 +210,7 @@ def load_documents(data_dir: str | None):
         container = os.getenv("AZURE_STORAGE_CONTAINER", "documents")
         client = ContainerClient.from_connection_string(conn, container)
         for blob in client.list_blobs():
-            if Path(blob.name).suffix.lower() not in SUPPORTED:
+            if Path(blob.name).suffix.lower() not in SUPPORTED or Path(blob.name).name.startswith(SKIP_PREFIXES):
                 continue
             data = client.download_blob(blob.name).readall()
             if blob.name.lower().endswith(".pdf"):
@@ -142,7 +223,7 @@ def load_documents(data_dir: str | None):
 
     folder = Path(data_dir or os.getenv("DATA_DIR", "data"))
     for p in sorted(folder.rglob("*")):
-        if p.suffix.lower() in SUPPORTED:
+        if p.suffix.lower() in SUPPORTED and not p.name.startswith(SKIP_PREFIXES):
             yield p.name, str(p), read_file(p)
 
 
