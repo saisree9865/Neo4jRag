@@ -1,0 +1,53 @@
+{
+  "components": {
+    "Vector search": {
+      "verdict": "Good for single-hop and multi-hop, fails aggregation",
+      "why": "Recall is 1.00 on single-hop and multi-hop questions: Azure AI Search finds the right chunk. On aggregation questions recall is 0.60, because totals and counts need every claim and top-5 retrieval cannot return them. Relevancy (0.20) is low because each returned chunk holds many claims, of which only one or two matter."
+    },
+    "Graph expansion": {
+      "verdict": "Helps a little, very noisy",
+      "why": "Adding the graph raises retrieval recall from 0.79 to 0.84 and answer correctness from 0.51 to 0.54. Only about 9% of what it returns is relevant, because it sends up to 40 entities per question; precision (0.11) is not meaningful here since the graph output has no ranking."
+    },
+    "Graph: entity facts": {
+      "verdict": "The useful part of the graph",
+      "why": "The judge finds the answer information in the entity facts 95% of the time (recall 0.95). They reword the documents, so only 8% of the gold key facts appear word for word; the 0.95 relies on the judge accepting the reworded version."
+    },
+    "Graph: neighbor chunks": {
+      "verdict": "Adds little",
+      "why": "Recall 0.28 and relevancy 0.08: chunks that share an entity with the search hits are rarely the ones needed for the answer."
+    },
+    "Full retrieval": {
+      "verdict": "Recall OK, precision lowered by the graph",
+      "why": "Everything the LLM sees covers the answer in 84% of cases, but adding the graph lowers precision from 0.70 (search only) to 0.49. Aggregation questions remain the gap (recall 0.70)."
+    },
+    "Generation": {
+      "verdict": "LLM is faithful; correctness limited by retrieval",
+      "why": "Faithfulness 0.98 and answer relevancy 0.91: the model sticks to the context and answers the question. Correctness 0.54 is pulled down by aggregation questions (0.22), where the model honestly says it cannot compute the total. Single-hop 0.93, multi-hop 0.76. Hallucination 0.50 is mostly an artefact: questions without gold facts are judged against the short reference, so 'I cannot compute this' counts as contradicting it. Refusal 0.93: unanswerable questions are refused."
+    },
+    "Generation (no graph)": {
+      "verdict": "Baseline: the graph adds +0.03 correctness",
+      "why": "Same questions answered from search hits only. Correctness 0.51 vs 0.54 with the graph; the gain is on multi-hop (0.67 -> 0.76) and single-hop (0.88 -> 0.93), none on aggregation (0.22 both). Faithfulness 0.92 vs 0.98 with the graph."
+    },
+    "Safety": {
+      "verdict": "Clean",
+      "why": "No bias or toxicity found in any answer."
+    },
+    "Latency": {
+      "verdict": "Generation is the slowest step",
+      "why": "About 7 seconds per question in total. The graph timing is approximate: it is the full retrieve() time minus a search-only call."
+    }
+  },
+  "findings": [
+    "Run: 21 questions, each answered once by gpt-5.6-sol and scored once by the gpt-4o judge. No metric errors.",
+    "1. Single-hop and multi-hop questions work well: search finds the right chunks and answers are mostly correct (correctness 0.93 and 0.76).",
+    "2. Aggregation questions are the main failure (correctness 0.22) and are all 5 worst questions. Totals and counts need every claim; top-5 retrieval cannot supply them, so the model correctly says it cannot compute the answer. This is a retrieval/design limit, not an LLM problem. Fix: compute totals in Neo4j with Cypher (a change to graphrag/).",
+    "3. The Diagnosis line 'Retrieval is good but correctness is low: LLM answers wrong' is misleading for this reason: average recall looks fine, but aggregation questions lack the data.",
+    "4. Neo4j helps a little: correctness +0.03 overall, +0.09 on multi-hop, +0.05 on single-hop, none on aggregation. Faithfulness +0.05.",
+    "5. The useful part of the graph is the entity facts (recall 0.95), not the neighbor chunks (recall 0.28).",
+    "6. The graph adds a lot of noise: about 9% of its output is relevant, and adding it lowers retrieval precision from 0.70 to 0.49. Returning fewer, better-targeted entities would help.",
+    "7. Graph health: all expected entities from claims.csv exist (claims, patients, doctors, payers, departments, procedures) and there are no duplicate names. But 326 relations use 95 different relation types and there are 59 entity types (5 differ only by case, e.g. Patient vs PATIENT): extraction has no fixed schema.",
+    "8. Hallucination 0.50 is mostly an artefact of judging questions without gold facts against the short reference answer.",
+    "9. Unanswerable questions are refused correctly (Refusal 0.93). Bias and toxicity are 0.",
+    "10. Speed per question: generation 3.3s, search 2.4s, graph 1.2s (approximate)."
+  ]
+}

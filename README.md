@@ -35,3 +35,30 @@ Compares a **vector_only** baseline (Azure AI Search hybrid) against **graphrag*
 Per-question results are saved in `eval/results/`.
 
 **RAGAS (optional):** `python -m eval.run_eval --ragas` adds a second table scored by [RAGAS](https://docs.ragas.io): faithfulness, context recall, context precision, factual correctness and response relevancy, for both modes. It uses your Azure OpenAI chat deployment as judge (override with `RAGAS_JUDGE_DEPLOYMENT`, ideally a non-reasoning model) and the embedding deployment. It makes many model calls, so try `--limit 3` first. Add your own questions to the dataset; use the exact wording from your documents in `key_facts`. Faithfulness and correctness come from the same model as the answers, so treat them as indicative. Latency is noisy when run in parallel.
+
+### DeepEval (per component)
+```powershell
+pip install -r requirements-eval.txt
+python -m eval.deepeval_eval --limit 3   # quick check
+python -m eval.deepeval_eval             # all questions
+```
+Scores each part of the pipeline separately with [DeepEval](https://deepeval.com) and an Azure OpenAI judge from `.env`:
+
+| Component | What is scored | Metrics |
+|---|---|---|
+| Vector search (Azure AI Search) | search hits only | Contextual Precision, Recall, Relevancy |
+| Graph expansion (Neo4j) | graph facts + neighbor chunks only | Contextual Precision, Recall, Relevancy |
+| Graph: entity facts / neighbor chunks | each part of the graph output alone | Contextual Recall, Relevancy |
+| Full retrieval | everything the LLM sees | Contextual Precision, Recall, Relevancy |
+| Generation (Azure OpenAI) | the answer | Faithfulness, Answer Relevancy, Hallucination, GEval Correctness, GEval Refusal (unanswerable only) |
+| Generation (no graph) | an answer from search hits only | Faithfulness, GEval Correctness (shows what the graph changes) |
+| Safety | the answer | Bias, Toxicity |
+
+It also checks, without an LLM, which part of retrieval contains the gold `key_facts` word for word, and runs Cypher graph-health checks (relation and entity types, isolated entities, duplicates).
+
+It prints a pass/fail table (thresholds in `THRESHOLDS` at the top of [eval/deepeval_eval.py](eval/deepeval_eval.py)), a plain-English diagnosis (which component is the weak link, whether the graph helps, slowest component), averages per question type and the 5 worst questions. Every score and reason is saved to `eval/results/deepeval_<timestamp>.json`, a Markdown report (`.md`) and an Excel workbook (`.xlsx`: component summary, one row per question with every score and reason, question ranking, Neo4j and graph-health sheets). `python -m eval.to_excel [results.json]` rebuilds the Excel file.
+- Optional `.env` settings: `DEEPEVAL_JUDGE_DEPLOYMENT` (judge deployment, default the chat deployment), `DEEPEVAL_JUDGE_MODEL` (its model name, e.g. `gpt-4o`, if the deployment name is not a model name).
+- Hallucination, Bias and Toxicity are shown as violation rates (lower is better).
+- Retrieval metrics are skipped for unanswerable questions. Search and graph latency come from timing `retrieve()` without and with the graph.
+- Telemetry is turned off (`DEEPEVAL_TELEMETRY_OPT_OUT=YES`) and nothing is sent to Confident AI.
+- A full run makes many judge calls (several minutes with a reasoning model). Use `--workers` to change how many questions are scored at once.
