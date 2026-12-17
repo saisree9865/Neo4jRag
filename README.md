@@ -32,4 +32,6 @@ Compares a **vector_only** baseline (Azure AI Search hybrid) against **graphrag*
 - `correctness` / `faithfulness`: LLM-judge scores from 0 to 1 (answer vs reference; answer vs context).
 - `latency_s`: seconds for retrieve + generate.
 
-Per-question results are saved in `eval/results/`. Add your own questions to the dataset; use the exact wording from your documents in `key_facts`. Faithfulness and correctness come from the same model as the answers, so treat them as indicative. Latency is noisy when run in parallel.
+Per-question results are saved in `eval/results/`.
+
+**RAGAS (optional):** `python -m eval.run_eval --ragas` adds a second table scored by [RAGAS](https://docs.ragas.io): faithfulness, context recall, context precision, factual correctness and response relevancy, for both modes. It uses your Azure OpenAI chat deployment as judge (override with `RAGAS_JUDGE_DEPLOYMENT`, ideally a non-reasoning model) and the embedding deployment. It makes many model calls, so try `--limit 3` first. Add your own questions to the dataset; use the exact wording from your documents in `key_facts`. Faithfulness and correctness come from the same model as the answers, so treat them as indicative. Latency is noisy when run in parallel.

@@ -117,11 +117,39 @@ ON CREATE SET x.description=r.description
 """
 
 
+SUPPORTED = {".pdf", ".txt", ".md"}
+
+
+def load_documents(data_dir: str | None):
+    """Yield (file_name, doc_key, text). Reads from Blob Storage when configured, otherwise from a local folder."""
+    conn = os.getenv("AZURE_STORAGE_CONNECTION_STRING")
+    if conn:
+        from azure.storage.blob import ContainerClient
+
+        container = os.getenv("AZURE_STORAGE_CONTAINER", "documents")
+        client = ContainerClient.from_connection_string(conn, container)
+        for blob in client.list_blobs():
+            if Path(blob.name).suffix.lower() not in SUPPORTED:
+                continue
+            data = client.download_blob(blob.name).readall()
+            if blob.name.lower().endswith(".pdf"):
+                import io
+                text = "\n".join(p.extract_text() or "" for p in PdfReader(io.BytesIO(data)).pages)
+            else:
+                text = data.decode("utf-8", errors="ignore")
+            yield Path(blob.name).name, f"blob:{container}/{blob.name}", text
+        return
+
+    folder = Path(data_dir or os.getenv("DATA_DIR", "data"))
+    for p in sorted(folder.rglob("*")):
+        if p.suffix.lower() in SUPPORTED:
+            yield p.name, str(p), read_file(p)
+
+
 def main(data_dir: str | None = None):
-    data_dir = Path(data_dir or os.getenv("DATA_DIR", "data"))
-    files = [p for p in data_dir.rglob("*") if p.suffix.lower() in {".pdf", ".txt", ".md"}]
-    if not files:
-        sys.exit(f"No .pdf/.txt/.md files found in {data_dir.resolve()}")
+    documents = list(load_documents(data_dir))
+    if not documents:
+        sys.exit("No .pdf/.txt/.md documents found (check the blob container or the data folder).")
 
     oai = openai_client()
     ensure_search_index()
@@ -129,10 +157,10 @@ def main(data_dir: str | None = None):
 
     with neo4j_driver() as driver, driver.session(database=NEO4J_DB) as session:
         ensure_neo4j_schema(session)
-        for path in files:
-            doc_id = sha(str(path))
-            chunks = chunk_text(read_file(path))
-            print(f"{path.name}: {len(chunks)} chunks")
+        for file_name, doc_key, full_text in documents:
+            doc_id = sha(doc_key)
+            chunks = chunk_text(full_text)
+            print(f"{file_name}: {len(chunks)} chunks")
             vectors = embed(oai, chunks)
             docs = []
             for i, (text, vec) in enumerate(zip(chunks, vectors)):
@@ -155,7 +183,7 @@ def main(data_dir: str | None = None):
                     if r.get("source") and r.get("target") and norm(r["source"]) in ents and norm(r["target"]) in ents
                 ]
                 session.run(
-                    WRITE_GRAPH, doc_id=doc_id, doc_name=path.name, chunk_id=chunk_id,
+                    WRITE_GRAPH, doc_id=doc_id, doc_name=file_name, chunk_id=chunk_id,
                     text=text, index=i, entities=list(ents.values()),
                 )
                 if rels:
@@ -166,7 +194,7 @@ def main(data_dir: str | None = None):
                     for rel_type, batch in by_type.items():
                         session.run(WRITE_RELS.replace("{rel_type}", rel_type), rels=batch)
                 docs.append({
-                    "id": chunk_id, "content": text, "source": path.name,
+                    "id": chunk_id, "content": text, "source": file_name,
                     "entities": list(ents), "embedding": vec,
                 })
             for i in range(0, len(docs), 100):
