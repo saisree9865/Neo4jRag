@@ -296,7 +296,7 @@ table.data td.num { font-variant-numeric: tabular-nums; text-align: right; }
 .detail .dr { color: var(--text-primary); }
 
 /* latency */
-.lat { display: grid; grid-template-columns: 110px 1fr 52px; gap: 10px; align-items: center; min-height: 22px; }
+.lat { display: grid; grid-template-columns: 150px 1fr 52px; gap: 10px; align-items: center; min-height: 22px; }
 .stack { display: flex; gap: 2px; height: 12px; }
 .stack div { height: 12px; }
 .stack div:last-child { border-radius: 0 4px 4px 0; }

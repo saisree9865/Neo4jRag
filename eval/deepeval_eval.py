@@ -546,8 +546,9 @@ def main():
     print(buf.getvalue())
     report = out.with_suffix(".md")
     write_report(report, buf.getvalue(), rows)
-    from .to_excel import to_excel  # imported here: to_excel imports this module
-    print(f"Detailed results: {out}\nReport: {report}\nExcel: {to_excel(out)}")
+    from .dashboard import build_dashboard  # imported here: both import this module
+    from .to_excel import to_excel
+    print(f"Detailed results: {out}\nReport: {report}\nExcel: {to_excel(out)}\nDashboard: {build_dashboard(out)}")
 
 
 if __name__ == "__main__":
