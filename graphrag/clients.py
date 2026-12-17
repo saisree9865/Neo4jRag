@@ -11,7 +11,7 @@ from openai import AzureOpenAI
 
 load_dotenv()
 
-CHAT_MODEL = os.getenv("AZURE_OPENAI_CHAT_DEPLOYMENT", "gpt-4o")
+CHAT_MODEL = os.getenv("AZURE_OPENAI_CHAT_DEPLOYMENT", "gpt-5.6-sol")
 EMBED_MODEL = os.getenv("AZURE_OPENAI_EMBEDDING_DEPLOYMENT", "text-embedding-3-small")
 EMBED_DIMS = int(os.getenv("EMBEDDING_DIMENSIONS", "1536"))
 INDEX_NAME = os.getenv("AZURE_SEARCH_INDEX", "graphrag-chunks")
