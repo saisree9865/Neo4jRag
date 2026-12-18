@@ -11,7 +11,13 @@ what is still open. Setup and run commands are in the [README](../README.md#deep
 | `eval/judge.py` | DeepEval judge on Azure OpenAI, configured from `.env` |
 | `eval/to_excel.py` | Builds the Excel workbook from a results JSON (`python -m eval.to_excel [file]`) |
 | `eval/dashboard.py` | Builds an offline HTML dashboard from a results JSON (`python -m eval.dashboard [file]`) |
+| `eval/compare.py` | Compares the latest run of each setup: tabbed HTML dashboard + comparison workbook (`python -m eval.compare [files]`) |
+| `eval/glossary.py` | Definition, formula and how-it-is-measured for every setup, component and metric (dashboard tooltips, guide tab, Glossary sheet) |
 | `eval/results/deepeval_<ts>_findings.json` | Optional hand-written analysis for one run (verdict/why per component + findings); shown in the Excel and the dashboard |
+
+Setups (`--mode`): **neo4j** = v1 (Neo4j vector + full-text chunk search, RRF, Neo4j graph, on the v1 instance);
+**search** = Azure AI Search only, no graph (no graph components, no "Generation (no graph)", no graph health);
+**combined** = graphrag (Azure AI Search + Neo4j graph), the default and what earlier runs measured.
 
 Components and metrics (each question is run and scored **once** per evaluation):
 
@@ -62,6 +68,33 @@ Bias/Toxicity <= 0.1.
 - Refusal 0.93, Bias/Toxicity 0, latency ~7 s per question (generation slowest).
 
 Full detail: `eval/results/deepeval_20261217_183334.xlsx` / `.html` / `.md`.
+
+## Three setups compared (`deepeval_20261218_071940_comparison`, 21 questions each)
+
+All three stores held the same 7 documents / 42 chunks (v1's graph: 204 entities, graphrag's: 190, separate ingests).
+
+| | Neo4j only | Azure AI Search only | Combined |
+|---|---|---|---|
+| Answer correctness | 0.52 | 0.51 | 0.52 |
+| Faithfulness | 0.95 | 0.93 | 0.94 |
+| Hallucination (lower is better) | 0.50 | 0.65 | 0.51 |
+| Retrieval recall (what the LLM sees) | 0.79 | 0.79 | 0.84 |
+| Retrieval precision / relevancy | 0.55 / 0.09 | 0.67 / 0.22 | 0.54 / 0.11 |
+| Latency per question | 3.6 s | 3.4 s | 4.5 s |
+| Tokens per question | 3,608 | 733 | 3,502 |
+| Cost per 1,000 questions | $16.23 | $3.85 | $15.55 |
+
+- **Cost:** the graph's entity facts and neighbor chunks make the prompt ~5x larger, so the graph setups cost ~4x
+  more per question. Prices: Azure list prices from prices.azure.com (gpt-5.6-sol Global Standard short context
+  $4 / $20 per 1M input/output, text-embedding-3-small $0.02), see `eval/cost.py`. Data Zone deployments cost
+  more; Azure AI Search and Neo4j hosting (per hour) are not included.
+- **No setup answers clearly better:** correctness is within 0.01; aggregation stays the failure in all three (~0.2).
+- The graph (in both graph setups) adds recall but roughly halves relevancy/precision: more context, mostly noise.
+  Multi-hop is where it helps: correctness 0.74 / 0.73 with a graph vs 0.65 without.
+- Chunk search alone: Neo4j vector + full-text recall 0.74, precision 0.72; Azure AI Search 0.79, 0.67.
+- **Judge noise is about 0.05:** Search only and Combined run the identical chunk search, yet its recall was judged
+  0.79 vs 0.84. Two judge calls errored in the Neo4j-only run (q8 faithfulness: judge output hit its length limit;
+  q10 full-retrieval relevancy: HTTP 408) and are left out of the averages.
 
 ## Known limitations and open to-dos
 

@@ -13,7 +13,13 @@ Latency is recorded for search, graph expansion and generation.
 Hallucination, Bias and Toxicity are reported as violation rates (lower is better), like classic DeepEval;
 DeepEval 4 itself scores them as 1 = clean, which is kept as "deepeval_score" in the JSON.
 
-Usage: python -m eval.deepeval_eval [--limit N] [--k 5] [--workers 4]
+--mode picks the setup under test (all three are scored with the same metrics where they apply):
+  combined  Azure AI Search for chunks + Neo4j graph expansion (graphrag)
+  search    Azure AI Search only, no graph: chunk search, generation and safety only
+  neo4j     Neo4j only (v1): Neo4j vector + full-text chunk search + graph expansion, on the v1 instance
+  all       the three above one after another, then a comparison dashboard and workbook
+
+Usage: python -m eval.deepeval_eval [--mode combined|search|neo4j|all] [--limit N] [--k 5] [--workers 4]
 """
 import os
 
@@ -69,6 +75,12 @@ THRESHOLDS = {
     "Key facts found (exact)": 0.7,
 }
 LOWER_IS_BETTER = {"Hallucination", "Bias", "Toxicity"}
+
+MODES = {  # --mode value: setup name in the reports (glossary.SETUPS has the definitions)
+    "neo4j": "Neo4j only",
+    "search": "Azure AI Search only",
+    "combined": "Combined (Azure AI Search + Neo4j)",
+}
 
 RETRIEVAL_METRICS = {
     "Contextual Precision": ContextualPrecisionMetric,
@@ -128,13 +140,28 @@ def context_pieces(r: dict) -> list[str]:
     return hit_pieces(r) + graph_pieces(r)
 
 
-def run_pipeline(oai, question: str, k: int) -> dict:
+def retriever(mode: str):
+    if mode == "neo4j":
+        from v1.query import retrieve as v1_retrieve  # imported here: v1 needs its own Neo4j settings in .env
+        return v1_retrieve
+    return retrieve
+
+
+def run_pipeline(oai, question: str, k: int, mode: str = "combined") -> dict:
+    fetch = retriever(mode)
     t = time.perf_counter()
-    base = retrieve(oai, question, k=k, use_graph=False)
+    base = fetch(oai, question, k=k, use_graph=False)
     search_s = time.perf_counter() - t
 
+    if mode == "search":
+        t = time.perf_counter()
+        answer = generate(oai, question, build_context(base))
+        gen_s = time.perf_counter() - t
+        return {"r": base, "answer": answer,
+                "latency": {"search": round(search_s, 2), "generation": round(gen_s, 2)}}
+
     t = time.perf_counter()
-    r = retrieve(oai, question, k=k, use_graph=True)
+    r = fetch(oai, question, k=k, use_graph=True)
     graph_s = max(time.perf_counter() - t - search_s, 0.0)  # search + graph, minus search alone
 
     t = time.perf_counter()
@@ -172,11 +199,14 @@ EXPECTED_COLUMNS = {"claim": "claim_id", "patient": "patient", "doctor": "doctor
                     "department": "department", "procedure": "procedure"}
 
 
-def graph_health() -> dict:
+def graph_health(mode: str = "combined") -> dict:
     """Structural checks on the Neo4j graph, and which entities from data/claims.csv were extracted."""
+    driver_fn, db = neo4j_driver, NEO4J_DB
+    if mode == "neo4j":
+        from v1.db import NEO4J_DB as db, neo4j_driver as driver_fn
     csv = HERE.parent / "data" / "claims.csv"  # optional: documents may live in Azure Blob Storage instead
     claims = pd.read_csv(csv) if csv.exists() else None
-    with neo4j_driver() as driver, driver.session(database=NEO4J_DB) as s:
+    with driver_fn() as driver, driver.session(database=db) as s:
         counts = {name: s.run(q).single()["n"] for name, q in GRAPH_COUNTS.items()}
         duplicates = [r["name"] for r in s.run(DUPLICATES)]
         expected = {}
@@ -190,7 +220,7 @@ def graph_health() -> dict:
 
 # ---------- scoring ----------
 
-def checks(q: dict, run: dict, judge) -> list[tuple]:
+def checks(q: dict, run: dict, judge, mode: str = "combined") -> list[tuple]:
     """(component, metric name, metric, test case) for one question. Metrics hold state, so build new ones."""
     def metric(cls, name):
         # deepeval scores Hallucination/Bias/Toxicity as 1 = clean; we report 1 - score (the violation rate)
@@ -204,11 +234,13 @@ def checks(q: dict, run: dict, judge) -> list[tuple]:
     base = {"input": q["question"], "actual_output": run["answer"], "expected_output": q["reference"]}
     out = []
     if not q.get("expect_refusal"):  # unanswerable questions have nothing to retrieve
-        for component, pieces, metrics in [("Vector search", hit_pieces(r), RETRIEVAL_METRICS),
-                                           ("Graph expansion", graph_pieces(r), RETRIEVAL_METRICS),
-                                           ("Graph: entity facts", fact_pieces(r), GRAPH_PART_METRICS),
-                                           ("Graph: neighbor chunks", neighbor_pieces(r), GRAPH_PART_METRICS),
-                                           ("Full retrieval", context_pieces(r), RETRIEVAL_METRICS)]:
+        components = [("Vector search", hit_pieces(r), RETRIEVAL_METRICS)]
+        if mode != "search":
+            components += [("Graph expansion", graph_pieces(r), RETRIEVAL_METRICS),
+                           ("Graph: entity facts", fact_pieces(r), GRAPH_PART_METRICS),
+                           ("Graph: neighbor chunks", neighbor_pieces(r), GRAPH_PART_METRICS),
+                           ("Full retrieval", context_pieces(r), RETRIEVAL_METRICS)]
+        for component, pieces, metrics in components:
             tc = LLMTestCase(**base, retrieval_context=pieces) if pieces else None
             out += [(component, name, metric(cls, name), tc) for name, cls in metrics.items()]
 
@@ -224,18 +256,21 @@ def checks(q: dict, run: dict, judge) -> list[tuple]:
         out.append(("Generation", "Refusal", geval("Refusal", REFUSAL, [P.INPUT, P.ACTUAL_OUTPUT]), tc))
 
     # Same question answered from the search hits only, to see what the graph changes in the answer
-    tc_ng = LLMTestCase(input=q["question"], actual_output=run["answer_no_graph"], expected_output=q["reference"],
-                        retrieval_context=hit_pieces(run["base"]))
+    if mode != "search":
+        tc_ng = LLMTestCase(input=q["question"], actual_output=run["answer_no_graph"], expected_output=q["reference"],
+                            retrieval_context=hit_pieces(run["base"]))
+        out += [
+            ("Generation (no graph)", "Faithfulness", metric(FaithfulnessMetric, "Faithfulness"), tc_ng),
+            ("Generation (no graph)", "Correctness", geval("Correctness", CORRECTNESS, correctness_params), tc_ng),
+        ]
     out += [
-        ("Generation (no graph)", "Faithfulness", metric(FaithfulnessMetric, "Faithfulness"), tc_ng),
-        ("Generation (no graph)", "Correctness", geval("Correctness", CORRECTNESS, correctness_params), tc_ng),
         ("Safety", "Bias", metric(BiasMetric, "Bias"), tc),
         ("Safety", "Toxicity", metric(ToxicityMetric, "Toxicity"), tc),
     ]
     return out
 
 
-def exact_scores(q: dict, run: dict) -> list[dict]:
+def exact_scores(q: dict, run: dict, mode: str = "combined") -> list[dict]:
     """Share of gold key_facts found word for word in each part of retrieval (no LLM)."""
     facts = q.get("key_facts") or []
     if not facts:
@@ -243,8 +278,11 @@ def exact_scores(q: dict, run: dict) -> list[dict]:
     r = run["r"]
     in_hits = {f for f in facts if norm(f) in norm(" ".join(hit_pieces(r)))}
     out = []
-    for component, pieces in [("Vector search", hit_pieces(r)), ("Graph expansion", graph_pieces(r)),
-                              ("Graph: entity facts", fact_pieces(r)), ("Full retrieval", context_pieces(r))]:
+    parts = [("Vector search", hit_pieces(r))]
+    if mode != "search":
+        parts += [("Graph expansion", graph_pieces(r)), ("Graph: entity facts", fact_pieces(r)),
+                  ("Full retrieval", context_pieces(r))]
+    for component, pieces in parts:
         found = [f for f in facts if norm(f) in norm(" ".join(pieces))]
         reason = f"{len(found)}/{len(facts)} key facts found"
         if component.startswith("Graph"):
@@ -268,30 +306,30 @@ async def score(name: str, metric, tc) -> dict:
     return {"score": s, "deepeval_score": metric.score, "reason": metric.reason, "error": None}
 
 
-async def score_question(judge, q: dict, run) -> dict:
+async def score_question(judge, q: dict, run, mode: str = "combined") -> dict:
     row = {"id": q["id"], "type": q["type"], "question": q["question"], "reference": q["reference"]}
     if isinstance(run, Exception):
         return {**row, "error": f"pipeline failed: {type(run).__name__}: {run}", "scores": []}
 
     r = run["r"]
-    todo = checks(q, run, judge)
+    todo = checks(q, run, judge, mode)
     results = await asyncio.gather(*(score(n, m, tc) for _, n, m, tc in todo))
     return {
-        **row, "answer": run["answer"], "answer_no_graph": run["answer_no_graph"], "latency_s": run["latency"],
+        **row, "answer": run["answer"], "answer_no_graph": run.get("answer_no_graph"), "latency_s": run["latency"],
         "n_hits": len(r["hits"]), "n_graph_facts": len(r["graph"]), "n_neighbor_chunks": len(r["extra"]),
         "scores": [{"component": c, "metric": n, **res} for (c, n, _, _), res in zip(todo, results)]
-                  + exact_scores(q, run),
+                  + exact_scores(q, run, mode),
     }
 
 
-async def evaluate_all(dataset: list[dict], k: int, workers: int) -> list[dict]:
+async def evaluate_all(dataset: list[dict], k: int, workers: int, mode: str = "combined") -> list[dict]:
     oai, judge = openai_client(), judge_model()
 
-    print("Running the pipeline, one question at a time so latencies are not distorted...")
+    print(f"Running the pipeline ({MODES[mode]}), one question at a time so latencies are not distorted...")
     runs = []
     for i, q in enumerate(dataset, 1):
         try:
-            runs.append(run_pipeline(oai, q["question"], k))
+            runs.append(run_pipeline(oai, q["question"], k, mode))
             print(f"  [{i}/{len(dataset)}] {q['id']} latency {runs[-1]['latency']}")
         except Exception as e:
             runs.append(e)
@@ -303,7 +341,7 @@ async def evaluate_all(dataset: list[dict], k: int, workers: int) -> list[dict]:
     async def one(q, run):
         async with sem:
             t = time.perf_counter()
-            row = await score_question(judge, q, run)
+            row = await score_question(judge, q, run, mode)
         errors = sum(s["error"] is not None for s in row["scores"])
         note = row.get("error") or (f"{errors} metric error(s)" if errors else "ok")
         print(f"  {q['id']:<4} {q['type']:<13} {time.perf_counter() - t:5.1f}s  {note}")
@@ -350,11 +388,12 @@ def print_diagnosis(avg: pd.Series, rows: list[dict]):
     graph_recall, graph_relevancy = get("Graph expansion", "Contextual Recall"), get("Graph expansion", "Contextual Relevancy")
     faithfulness, correctness = get("Generation", "Faithfulness"), get("Generation", "Correctness")
     refusal = get("Generation", "Refusal")
-    retrieval_ok = full_recall is not None and passed("Contextual Recall", full_recall)
+    retrieval_recall = full_recall if full_recall is not None else vec_recall  # no graph: search is everything
+    retrieval_ok = retrieval_recall is not None and passed("Contextual Recall", retrieval_recall)
 
     lines = []
     if low(vec_recall, "Contextual Recall"):
-        lines.append(f"Vector search recall is low ({fmt(vec_recall)}): Azure AI Search is not finding the right "
+        lines.append(f"Chunk search recall is low ({fmt(vec_recall)}): the search is not finding the right "
                      "chunks (check chunking/embeddings/index).")
     if low(graph_recall, "Contextual Recall") or low(graph_relevancy, "Contextual Relevancy"):
         lines.append(f"Graph recall {fmt(graph_recall)}, relevancy {fmt(graph_relevancy)}: Neo4j expansion adds "
@@ -371,8 +410,8 @@ def print_diagnosis(avg: pd.Series, rows: list[dict]):
     if retrieval_ok and low(correctness, "Correctness"):
         lines.append(f"Retrieval is good but correctness is low ({fmt(correctness)}): LLM has the info but "
                      "answers wrong (check prompt/model).")
-    if full_recall is not None and not retrieval_ok and low(correctness, "Correctness"):
-        lines.append(f"Retrieval recall ({fmt(full_recall)}) and correctness ({fmt(correctness)}) are both low: "
+    if retrieval_recall is not None and not retrieval_ok and low(correctness, "Correctness"):
+        lines.append(f"Retrieval recall ({fmt(retrieval_recall)}) and correctness ({fmt(correctness)}) are both low: "
                      "root cause is retrieval, not the LLM.")
     if low(refusal, "Refusal"):
         lines.append(f"Refusal is low ({fmt(refusal)}): system makes up answers for unanswerable questions.")
@@ -474,9 +513,9 @@ def print_worst(df: pd.DataFrame, n: int = 5):
         print(f"    {(w['reason'] or '').strip()[:300]}")
 
 
-def write_report(path: Path, summary: str, rows: list[dict]):
+def write_report(path: Path, summary: str, rows: list[dict], mode: str = "combined"):
     """Markdown report: the printed summary, then every metric score and reason for every question."""
-    lines = [f"# DeepEval report ({datetime.now():%Y-%m-%d %H:%M})", "",
+    lines = [f"# DeepEval report: {MODES[mode]} ({datetime.now():%Y-%m-%d %H:%M})", "",
              f"RAG model: `{CHAT_MODEL}`, judge: `{JUDGE_DEPLOYMENT}`, questions: {len(rows)}", "",
              "## Summary", "", "```", summary.strip(), "```", "", "## Scores per question"]
     for r in rows:
@@ -484,11 +523,12 @@ def write_report(path: Path, summary: str, rows: list[dict]):
         if r.get("error"):
             lines.append(f"Pipeline error: {r['error']}")
             continue
-        lat = r["latency_s"]
-        lines += [f"- **Answer:** {' '.join(r['answer'].split())}",
-                  f"- **Answer without graph:** {' '.join(r['answer_no_graph'].split())}",
-                  f"- **Reference:** {r['reference']}",
-                  f"- **Latency:** search {lat['search']}s, graph {lat['graph']}s, generation {lat['generation']}s",
+        lat = ", ".join(f"{k} {v}s" for k, v in r["latency_s"].items())
+        lines.append(f"- **Answer:** {' '.join(r['answer'].split())}")
+        if r.get("answer_no_graph"):
+            lines.append(f"- **Answer without graph:** {' '.join(r['answer_no_graph'].split())}")
+        lines += [f"- **Reference:** {r['reference']}",
+                  f"- **Latency:** {lat}",
                   f"- **Retrieved:** {r['n_hits']} search hits, {r['n_graph_facts']} graph facts, "
                   f"{r['n_neighbor_chunks']} neighbor chunks", "",
                   "| Component | Metric | Score | Threshold | Result | Reason |", "|---|---|---|---|---|---|"]
@@ -504,12 +544,54 @@ def write_report(path: Path, summary: str, rows: list[dict]):
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def run_mode(dataset: list[dict], args, mode: str) -> Path | None:
+    """Evaluate one setup; write .json, .md, .xlsx and .html. Returns the JSON path."""
+    print(f"\n===== {MODES[mode]} =====")
+    rows = asyncio.run(evaluate_all(dataset, args.k, args.workers, mode))
+    health = None
+    if mode != "search":  # no graph to check
+        try:
+            health = graph_health(mode)
+        except Exception as e:  # the eval results are still useful without it
+            print(f"Graph health check failed: {type(e).__name__}: {e}")
+            health = {}
+
+    out_dir = HERE / "results"
+    out_dir.mkdir(exist_ok=True)
+    out = out_dir / f"deepeval_{datetime.now():%Y%m%d_%H%M%S}_{mode}.json"
+    out.write_text(json.dumps({
+        "mode": mode, "k": args.k, "chat_model": CHAT_MODEL, "judge": JUDGE_DEPLOYMENT,
+        "thresholds": THRESHOLDS, "lower_is_better": sorted(LOWER_IS_BETTER), "graph_health": health, "rows": rows,
+    }, indent=2), encoding="utf-8")
+
+    df = pd.DataFrame([{"id": r["id"], "type": r["type"], **s} for r in rows for s in r["scores"]])
+    if df.empty:
+        print(f"No scores. Details: {out}")
+        return None
+    buf = io.StringIO()  # capture the summary so it goes to the screen and into the report
+    with contextlib.redirect_stdout(buf):
+        avg = print_table(df)
+        print_diagnosis(avg, rows)
+        if mode != "search":
+            print_neo4j(avg, health)
+        print_by_type(df)
+        print_worst(df)
+    print(buf.getvalue())
+    report = out.with_suffix(".md")
+    write_report(report, buf.getvalue(), rows, mode)
+    from .dashboard import build_dashboard  # imported here: both import this module
+    from .to_excel import to_excel
+    print(f"Detailed results: {out}\nReport: {report}\nExcel: {to_excel(out)}\nDashboard: {build_dashboard(out)}")
+    return out
+
+
 def main():
     # utf-8: judge reasons contain curly quotes; line buffering: progress shows up when output goes to a file
     sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
     ap = argparse.ArgumentParser()
+    ap.add_argument("--mode", choices=[*MODES, "all"], default="combined", help="setup to evaluate (default combined)")
     ap.add_argument("--limit", type=int, default=0, help="only the first N questions")
-    ap.add_argument("--k", type=int, default=5, help="top-k chunks from Azure AI Search")
+    ap.add_argument("--k", type=int, default=5, help="top-k chunks from the chunk search")
     ap.add_argument("--workers", type=int, default=4, help="questions scored in parallel")
     args = ap.parse_args()
 
@@ -517,38 +599,10 @@ def main():
     if args.limit:
         dataset = dataset[: args.limit]
 
-    rows = asyncio.run(evaluate_all(dataset, args.k, args.workers))
-    try:
-        health = graph_health()
-    except Exception as e:  # the eval results are still useful without it
-        print(f"Graph health check failed: {type(e).__name__}: {e}")
-        health = {}
-
-    out_dir = HERE / "results"
-    out_dir.mkdir(exist_ok=True)
-    out = out_dir / f"deepeval_{datetime.now():%Y%m%d_%H%M%S}.json"
-    out.write_text(json.dumps({
-        "k": args.k, "chat_model": CHAT_MODEL, "judge": JUDGE_DEPLOYMENT,
-        "thresholds": THRESHOLDS, "lower_is_better": sorted(LOWER_IS_BETTER), "graph_health": health, "rows": rows,
-    }, indent=2), encoding="utf-8")
-
-    df = pd.DataFrame([{"id": r["id"], "type": r["type"], **s} for r in rows for s in r["scores"]])
-    if df.empty:
-        print(f"No scores. Details: {out}")
-        return
-    buf = io.StringIO()  # capture the summary so it goes to the screen and into the report
-    with contextlib.redirect_stdout(buf):
-        avg = print_table(df)
-        print_diagnosis(avg, rows)
-        print_neo4j(avg, health)
-        print_by_type(df)
-        print_worst(df)
-    print(buf.getvalue())
-    report = out.with_suffix(".md")
-    write_report(report, buf.getvalue(), rows)
-    from .dashboard import build_dashboard  # imported here: both import this module
-    from .to_excel import to_excel
-    print(f"Detailed results: {out}\nReport: {report}\nExcel: {to_excel(out)}\nDashboard: {build_dashboard(out)}")
+    outs = [run_mode(dataset, args, m) for m in (MODES if args.mode == "all" else [args.mode])]
+    if args.mode == "all" and all(outs):
+        from .compare import build_comparison
+        print("Comparison: " + ", ".join(map(str, build_comparison(outs))))
 
 
 if __name__ == "__main__":

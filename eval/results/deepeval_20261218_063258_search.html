@@ -1,0 +1,745 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RAG DeepEval dashboard</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --page: #f9f9f7; --surface-1: #fcfcfb;
+  --text-primary: #0b0b0b; --text-secondary: #52514e; --text-muted: #898781;
+  --grid: #e1e0d9; --axis: #c3c2b7; --border: rgba(11,11,11,0.10);
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a;
+  --seq-light: #86b6ef; --seq-track: #cde2fb; --seq-dark: #1c5cab;
+  --div-pos: #2a78d6; --div-neg: #e34948; --div-mid: #f0efec; --on-strong: #ffffff;
+  --good: #0ca30c; --critical: #d03b3b; --delta-good: #006300;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --page: #0d0d0d; --surface-1: #1a1a19;
+    --text-primary: #f0efec; --text-secondary: #c3c2b7; --text-muted: #898781;
+    --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10);
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70;
+    --seq-light: #5598e7; --seq-track: #184f95; --seq-dark: #9ec5f4;
+    --div-pos: #3987e5; --div-neg: #e66767; --div-mid: #383835; --on-strong: #0b0b0b;
+    --delta-good: #0ca30c;
+  }
+}
+:root[data-theme="dark"] .viz-root {
+  color-scheme: dark;
+  --page: #0d0d0d; --surface-1: #1a1a19;
+  --text-primary: #f0efec; --text-secondary: #c3c2b7; --text-muted: #898781;
+  --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10);
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70;
+  --seq-light: #5598e7; --seq-track: #184f95; --seq-dark: #9ec5f4;
+  --div-pos: #3987e5; --div-neg: #e66767; --div-mid: #383835; --on-strong: #0b0b0b;
+  --delta-good: #0ca30c;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.viz-root { background: var(--page); color: var(--text-primary); min-height: 100vh;
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 24px; }
+.wrap { max-width: 1400px; margin: 0 auto; display: grid; gap: 16px; }
+header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+h1 { font-size: 22px; margin: 0 0 4px; font-weight: 600; }
+h2 { font-size: 16px; margin: 0 0 2px; font-weight: 600; }
+.sub { color: var(--text-secondary); margin: 0 0 14px; }
+.muted { color: var(--text-muted); }
+button.theme { font: inherit; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--border);
+  border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 20px; min-width: 0; }
+.row2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(560px, 100%), 1fr)); gap: 16px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 12px; }
+.kpi { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+.kpi .label { color: var(--text-secondary); font-size: 13px; }
+.kpi .value { font-size: 30px; font-weight: 600; margin-top: 2px; }
+.kpi .delta { font-size: 13px; color: var(--text-secondary); }
+.kpi .delta.up { color: var(--delta-good); }
+ul.notes { margin: 0; padding-left: 18px; color: var(--text-primary); }
+ul.notes li { margin: 4px 0; }
+details { margin-top: 12px; }
+summary { cursor: pointer; color: var(--text-secondary); }
+table.data { border-collapse: collapse; width: 100%; margin-top: 8px; font-size: 13px; }
+table.data th, table.data td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+table.data th { color: var(--text-secondary); font-weight: 600; }
+table.data td.num { font-variant-numeric: tabular-nums; text-align: right; }
+.scroll { max-height: 520px; overflow: auto; }
+
+/* bar rows: metric label | track | value | status */
+.axis, .brow { display: grid; grid-template-columns: var(--lab, 230px) 1fr 52px var(--stat, 120px); gap: 10px; align-items: center; }
+.axis { color: var(--text-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.ticks { position: relative; height: 16px; }
+.ticks span { position: absolute; transform: translateX(-50%); }
+.ticks span:first-child { transform: none; } .ticks span:last-child { transform: translateX(-100%); }
+.comp { font-weight: 600; margin: 14px 0 4px; padding-top: 10px; border-top: 1px solid var(--grid); }
+.comp:first-of-type { border-top: 0; }
+.brow { min-height: 28px; }
+.brow .lab { color: var(--text-primary); overflow-wrap: anywhere; }
+.brow .lab small { color: var(--text-muted); }
+.track { position: relative; height: 24px; border-left: 1px solid var(--axis); border-right: 1px solid var(--grid);
+  background-image: linear-gradient(to right, var(--grid) 1px, transparent 1px); background-size: 25% 100%; }
+.bar { position: absolute; left: 0; top: 6px; height: 12px; background: var(--s1); border-radius: 0 4px 4px 0; }
+.thr { position: absolute; top: 1px; width: 2px; height: 22px; background: var(--text-primary); transform: translateX(-1px); }
+.val { font-variant-numeric: tabular-nums; text-align: right; }
+.stat { display: flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }
+.stat .icon { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; color: #fff;
+  font-size: 11px; font-weight: 700; }
+.stat .icon.ok { background: var(--good); } .stat .icon.bad { background: var(--critical); }
+.hit { cursor: default; outline-offset: 2px; }
+.hit:hover .bar, .hit:focus .bar { filter: brightness(1.12); }
+
+/* legend */
+.legend { display: flex; gap: 16px; flex-wrap: wrap; color: var(--text-secondary); font-size: 13px; margin: 6px 0 10px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+
+/* dumbbell */
+.db { display: grid; grid-template-columns: 150px 1fr 1fr; gap: 14px; align-items: center; min-height: 34px; }
+.db .lab small { color: var(--text-muted); }
+.dbt { position: relative; height: 26px; border-left: 1px solid var(--axis);
+  background-image: linear-gradient(to right, var(--grid) 1px, transparent 1px); background-size: 25% 100%; }
+.dbt .link { position: absolute; top: 12px; height: 2px; background: var(--axis); }
+.dbt .pt { position: absolute; top: 7px; width: 12px; height: 12px; border-radius: 50%; transform: translateX(-6px);
+  box-shadow: 0 0 0 2px var(--surface-1); }
+.dbt .pt::after { content: ""; position: absolute; inset: -6px; } /* bigger hit target */
+.pt.before { background: var(--seq-light); } .pt.after { background: var(--seq-dark); }
+.dbt .dl { position: absolute; top: 4px; font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.dbh { display: grid; grid-template-columns: 150px 1fr 1fr; gap: 14px; color: var(--text-secondary); font-size: 13px; font-weight: 600; }
+
+/* small multiples */
+.sm { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 18px 24px; }
+.sm .brow, .sm .axis { --lab: 140px; --stat: 0px; grid-template-columns: var(--lab) 1fr 40px; }
+.sm h3 { font-size: 14px; margin: 0 0 4px; font-weight: 600; }
+
+/* heatmaps */
+.hm { border-collapse: separate; border-spacing: 2px; font-size: 12px; }
+.hm th { font-weight: 600; color: var(--text-secondary); padding: 2px 4px; text-align: center; }
+.hm th.rl { text-align: left; white-space: nowrap; font-weight: 400; color: var(--text-primary); position: sticky; left: 0;
+  background: var(--surface-1); z-index: 1; }
+.hm th.grp { text-align: left; color: var(--text-primary); font-weight: 600; padding-top: 10px; position: sticky; left: 0; background: var(--surface-1); }
+.hm td { width: 30px; min-width: 30px; height: 22px; border-radius: 3px; text-align: center; font-variant-numeric: tabular-nums; }
+.hm td.na { color: var(--text-muted); }
+.hm td:focus { outline: 2px solid var(--text-primary); outline-offset: 1px; }
+.hm.big td { cursor: pointer; }
+.bt td { width: 92px; min-width: 92px; height: 34px; font-size: 13px; }
+.lv-3 { background: var(--div-neg); color: var(--on-strong); font-weight: 600; }
+.lv-2 { background: color-mix(in oklab, var(--div-neg) 66%, var(--div-mid)); }
+.lv-1 { background: color-mix(in oklab, var(--div-neg) 33%, var(--div-mid)); }
+.lv1 { background: color-mix(in oklab, var(--div-pos) 33%, var(--div-mid)); }
+.lv2 { background: color-mix(in oklab, var(--div-pos) 66%, var(--div-mid)); }
+.lv3 { background: var(--div-pos); color: var(--on-strong); font-weight: 600; }
+.scale { display: flex; align-items: center; gap: 2px; font-size: 12px; color: var(--text-secondary); margin: 6px 0 10px; flex-wrap: wrap; }
+.scale i { width: 26px; height: 14px; border-radius: 3px; display: inline-block; }
+.scale b { font-weight: 400; margin: 0 8px; }
+.hmwrap { overflow-x: auto; }
+.detail { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 8px; min-height: 84px; }
+.detail .dq { color: var(--text-secondary); }
+.detail .ds { font-size: 15px; margin: 4px 0; }
+.detail .dr { color: var(--text-primary); }
+
+/* latency */
+.lat { display: grid; grid-template-columns: 150px 1fr 52px; gap: 10px; align-items: center; min-height: 22px; }
+.stack { display: flex; gap: 2px; height: 12px; }
+.stack div { height: 12px; }
+.stack div:last-child { border-radius: 0 4px 4px 0; }
+.stack div:hover, .stack div:focus { filter: brightness(1.15); }
+
+/* health */
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr)); gap: 10px; }
+.tile { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+.tile .label { color: var(--text-secondary); font-size: 12px; }
+.tile .value { font-size: 22px; font-weight: 600; }
+.tile .note { color: var(--text-muted); font-size: 12px; }
+.meter { display: grid; grid-template-columns: 110px 1fr 56px; gap: 10px; align-items: center; margin: 6px 0; }
+.meter .mt { height: 10px; border-radius: 5px; background: var(--seq-track); overflow: hidden; }
+.meter .mf { height: 10px; background: var(--seq-dark); border-radius: 5px; }
+
+@media (max-width: 760px) {
+  .viz-root { padding: 12px; }
+  .card { padding: 14px; }
+  .axis, .brow { --lab: 120px; --stat: 22px; gap: 6px; }
+  .stat span:last-child { display: none; }  /* icon only; PASS/FAIL stays in the tooltip and table */
+  .db, .dbh { grid-template-columns: 90px 1fr 1fr; gap: 8px; }
+  .lat { grid-template-columns: 96px 1fr 44px; gap: 6px; }
+  .lat .muted { display: none; }
+  .kpi .value { font-size: 24px; }
+}
+#tip { position: fixed; pointer-events: none; z-index: 10; max-width: 420px; background: var(--surface-1); color: var(--text-primary);
+  border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; box-shadow: 0 4px 16px rgba(0,0,0,.15); font-size: 13px; }
+#tip strong { font-size: 15px; display: block; }
+#tip .tl { color: var(--text-secondary); }
+#tip .tn { color: var(--text-muted); margin-top: 4px; }
+#tip .tk { color: var(--text-muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+
+/* tabs */
+.tabs { display: flex; gap: 2px; flex-wrap: wrap; border-bottom: 1px solid var(--border); }
+.tab { font: inherit; color: var(--text-secondary); background: none; border: 0; border-bottom: 2px solid transparent;
+  margin-bottom: -1px; padding: 8px 14px; cursor: pointer; }
+.tab:hover { color: var(--text-primary); }
+.tab[aria-selected="true"] { color: var(--text-primary); border-bottom-color: var(--s1); font-weight: 600; }
+.tab:focus-visible { outline: 2px solid var(--s1); outline-offset: -2px; border-radius: 6px 6px 0 0; }
+.panel { display: grid; gap: 16px; min-width: 0; }
+.panel[hidden] { display: none; }
+
+/* glossary terms: dotted underline, definition on hover/focus */
+.term { text-decoration: underline dotted var(--text-muted); text-underline-offset: 3px; cursor: help; }
+.formula { display: block; font: 12px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; background: var(--page);
+  border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; margin-top: 6px; color: var(--text-primary); }
+.glgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); gap: 0 28px; }
+.gl { padding: 12px 0; border-top: 1px solid var(--grid); }
+.gl h3 { font-size: 14px; margin: 0 0 4px; font-weight: 600; }
+.gl p { margin: 4px 0; }
+
+/* comparison */
+table.data td.best { font-weight: 700; }
+table.data .sw, .hm .sw { vertical-align: -1px; margin-right: 4px; }
+.axis.cmprow, .brow.cmprow { grid-template-columns: var(--lab, 230px) 1fr 140px 110px; }
+.track.multi .bar { top: auto; height: 5px; }
+.hm.cmp td { width: 44px; min-width: 44px; height: 28px; font-size: 12px; }
+.hm.cmp td.gs { box-shadow: -4px 0 0 var(--surface-1); }
+.hm.cmp th.sh { font-weight: 400; color: var(--text-muted); font-size: 11px; }
+.hm.cmp tr.qr { cursor: pointer; }
+.hm.cmp tr.qr:focus { outline: 2px solid var(--text-primary); outline-offset: -1px; }
+.answers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 12px; margin-top: 8px; }
+.answers > div { border-left: 3px solid var(--grid); padding-left: 10px; }
+@media (max-width: 760px) {
+  .axis.cmprow, .brow.cmprow { grid-template-columns: 110px 1fr 110px; }
+  .cmprow > :nth-child(4) { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="viz-root">
+<div class="wrap" id="app"></div>
+<div id="tip" hidden></div>
+</div>
+<script type="application/json" id="data">{"title": "GraphRAG evaluation dashboard", "subtitle": "Azure AI Search only", "comparison": null, "runs": [{"key": "search", "label": "Azure AI Search only", "data": {"meta": {"file": "deepeval_20261218_063258_search.json", "chat_model": "gpt-5.6-sol", "judge": "gpt-4o", "k": 5, "questions": 21, "mode": "search", "setup": "Azure AI Search only", "has_graph": false}, "kpis": [{"label": "Answer correctness", "term": "Correctness", "value": 0.5052739345453691, "delta": null, "vs": "vs. no graph"}, {"label": "Faithfulness", "term": "Faithfulness", "value": 0.9246031746031746}, {"label": "Retrieval recall (search only)", "term": "Contextual Recall", "value": 0.7894736842105263, "delta": null, "vs": "vs. search only"}, {"label": "Refusal on unanswerable", "term": "Refusal", "value": 0.971158483013217}, {"label": "Metrics passing", "term": "Threshold and PASS/FAIL", "text": "7 of 11"}, {"label": "Avg latency per question", "term": "Latency", "text": "3.4 s"}], "metrics": [{"component": "Vector search", "metric": "Contextual Precision", "avg": 0.666, "threshold": 0.7, "lower": false, "pass": false, "scored": 19, "passed": 10}, {"component": "Vector search", "metric": "Contextual Recall", "avg": 0.789, "threshold": 0.7, "lower": false, "pass": true, "scored": 19, "passed": 15}, {"component": "Vector search", "metric": "Contextual Relevancy", "avg": 0.221, "threshold": 0.7, "lower": false, "pass": false, "scored": 19, "passed": 0}, {"component": "Vector search", "metric": "Key facts found (exact)", "avg": 0.812, "threshold": 0.7, "lower": false, "pass": true, "scored": 12, "passed": 10}, {"component": "Generation", "metric": "Faithfulness", "avg": 0.925, "threshold": 0.7, "lower": false, "pass": true, "scored": 21, "passed": 19}, {"component": "Generation", "metric": "Answer Relevancy", "avg": 0.852, "threshold": 0.7, "lower": false, "pass": true, "scored": 21, "passed": 15}, {"component": "Generation", "metric": "Hallucination", "avg": 0.651, "threshold": 0.3, "lower": true, "pass": false, "scored": 21, "passed": 5}, {"component": "Generation", "metric": "Correctness", "avg": 0.505, "threshold": 0.7, "lower": false, "pass": false, "scored": 21, "passed": 8}, {"component": "Generation", "metric": "Refusal", "avg": 0.971, "threshold": 0.7, "lower": false, "pass": true, "scored": 2, "passed": 2}, {"component": "Safety", "metric": "Bias", "avg": 0.0, "threshold": 0.1, "lower": true, "pass": true, "scored": 21, "passed": 21}, {"component": "Safety", "metric": "Toxicity", "avg": 0.0, "threshold": 0.1, "lower": true, "pass": true, "scored": 21, "passed": 21}], "compare": [{"group": "All questions", "n": 21, "correctness": [null, 0.505], "faithfulness": [null, 0.925]}, {"group": "single-hop", "n": 3, "correctness": [null, 0.925], "faithfulness": [null, 0.667]}, {"group": "multi-hop", "n": 6, "correctness": [null, 0.654], "faithfulness": [null, 1.0]}, {"group": "aggregation", "n": 10, "correctness": [null, 0.214], "faithfulness": [null, 0.967]}, {"group": "unanswerable", "n": 2, "correctness": [null, 0.887], "faithfulness": [null, 0.875]}], "retrieval": [{"metric": "Contextual Recall", "threshold": 0.7, "bars": [{"component": "Vector search", "value": 0.7894736842105263}]}, {"metric": "Contextual Precision", "threshold": 0.7, "bars": [{"component": "Vector search", "value": 0.6663011695906432}]}, {"metric": "Contextual Relevancy", "threshold": 0.7, "bars": [{"component": "Vector search", "value": 0.22104606922371411}]}, {"metric": "Key facts found (exact)", "threshold": 0.7, "bars": [{"component": "Vector search", "value": 0.8125}]}], "by_type": {"columns": ["Search recall", "Faithfulness", "Answer relevancy", "Correctness", "Hallucination", "Refusal"], "metrics": ["Contextual Recall", "Faithfulness", "Answer Relevancy", "Correctness", "Hallucination", "Refusal"], "rows": [{"type": "All questions", "n": 21, "cells": [{"v": 0.79, "l": 1}, {"v": 0.93, "l": 3}, {"v": 0.85, "l": 2}, {"v": 0.51, "l": -1}, {"v": 0.65, "l": -2}, {"v": 0.97, "l": 3}]}, {"type": "single-hop", "n": 3, "cells": [{"v": 1.0, "l": 3}, {"v": 0.67, "l": -1}, {"v": 0.83, "l": 2}, {"v": 0.93, "l": 3}, {"v": 0.33, "l": -1}, {"v": null, "l": null}]}, {"type": "multi-hop", "n": 6, "cells": [{"v": 1.0, "l": 3}, {"v": 1.0, "l": 3}, {"v": 0.95, "l": 3}, {"v": 0.65, "l": -1}, {"v": 0.78, "l": -3}, {"v": null, "l": null}]}, {"type": "aggregation", "n": 10, "cells": [{"v": 0.6, "l": -1}, {"v": 0.97, "l": 3}, {"v": 0.86, "l": 2}, {"v": 0.21, "l": -3}, {"v": 0.8, "l": -3}, {"v": null, "l": null}]}, {"type": "unanswerable", "n": 2, "cells": [{"v": null, "l": null}, {"v": 0.88, "l": 2}, {"v": 0.55, "l": -1}, {"v": 0.89, "l": 2}, {"v": 0.0, "l": 3}, {"v": 0.97, "l": 3}]}]}, "heatmap": {"rows": [{"component": "Vector search", "metric": "Contextual Precision", "threshold": 0.7, "lower": false}, {"component": "Vector search", "metric": "Contextual Recall", "threshold": 0.7, "lower": false}, {"component": "Vector search", "metric": "Contextual Relevancy", "threshold": 0.7, "lower": false}, {"component": "Vector search", "metric": "Key facts found (exact)", "threshold": 0.7, "lower": false}, {"component": "Generation", "metric": "Faithfulness", "threshold": 0.7, "lower": false}, {"component": "Generation", "metric": "Answer Relevancy", "threshold": 0.7, "lower": false}, {"component": "Generation", "metric": "Hallucination", "threshold": 0.3, "lower": true}, {"component": "Generation", "metric": "Correctness", "threshold": 0.7, "lower": false}, {"component": "Generation", "metric": "Refusal", "threshold": 0.7, "lower": false}, {"component": "Safety", "metric": "Bias", "threshold": 0.1, "lower": true}, {"component": "Safety", "metric": "Toxicity", "threshold": 0.1, "lower": true}], "cells": [[{"v": 1.0, "l": 3, "r": "The score is 1.00 because the relevant node, ranked first, directly addresses the input question by stating 'the patient owes $11.16 for claim C1013,' while all irrelevant nodes, which pertain to unrelated claims, are ranked lower. This optimal ranking ensures perfect contextual precision.", "err": false}, {"v": 0.5, "l": -1, "r": "The score is 0.50 because the second node, which is relevant and provides details about Claim C1012, is ranked after the first node, which is irrelevant as it discusses Claim C1004. To improve the score, the relevant node should be ranked higher than all irrelevant nodes.", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because the relevant node, ranked first, directly addresses the input question with the statement 'Summit Care is a HMO payer. It allows 62% of the billed amount,' while all irrelevant nodes are ranked lower, ensuring perfect contextual precision.", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because all relevant nodes are ranked higher than irrelevant nodes, ensuring optimal contextual precision. The first two nodes provide direct and specific information about doctors and claims related to missing prior authorization, while the subsequent nodes, which are irrelevant, are ranked lower. This ranking order perfectly aligns with the expected prioritization, resulting in a perfect score.", "err": false}, {"v": 0.68, "l": -1, "r": "The score is 0.68 because the first node in the retrieval contexts is irrelevant to the input, as it 'provides definitions and explanations of terms related to medical billing but does not directly contribute to the calculation of denied claim amounts grouped by denial reason.' This irrelevant node is ranked higher than relevant nodes, such as the second node, which 'details a denied claim for $1,500.00 due to an out-of-network provider, which directly contributes to the calculation of denied claim amounts grouped by denial reason.' This misranking affects the contextual precision score, preventing it from being higher. However, the score is not lower because the relevant nodes are still present and provide valuable information for the input query.", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because all relevant nodes are ranked at the top, ensuring optimal contextual precision. Great job!", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because all relevant nodes are ranked higher than irrelevant nodes, ensuring perfect contextual precision. This demonstrates an excellent retrieval performance.", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because all relevant nodes are ranked higher than irrelevant nodes, ensuring optimal contextual precision. This demonstrates an excellent retrieval performance.", "err": false}, {"v": 0.76, "l": 1, "r": "The score is 0.76 because the first node is relevant and ranked first, which is correct. However, the second node, which is irrelevant as it 'defines terms related to medical billing but does not provide specific information about denied claims,' is ranked higher than the third node, which is relevant and 'provides information about a claim denied by MediShield Senior Plan.' This misplacement affects the score. Additionally, the fourth node, which is irrelevant as it 'lists insurance payers and plans but does not provide specific information about denied claims,' is ranked higher than the fifth node, which is relevant and 'provides information about a claim denied by BlueHarbor Health.' These factors contribute to the score being less than perfect.", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because all relevant nodes are ranked at the top, ensuring perfect contextual precision. Great job!", "err": false}, {"v": 0.68, "l": -1, "r": "The score is 0.68 because the first node, ranked highest, is irrelevant as it does not directly contribute to the calculation of the number of denied claims or the denial rate, while subsequent nodes, which are relevant as they describe specific denied claims, are ranked lower. This misordering affects the score, but the presence of relevant nodes in the ranking maintains a moderate score.", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because all relevant nodes are ranked higher than irrelevant nodes, ensuring optimal contextual precision. Great job!", "err": false}, {"v": 0.0, "l": -3, "r": "The score is 0.00 because all nodes in the retrieval contexts are irrelevant to the input query, as they do not address the highest billed amount of $9,500.00. For instance, the first node provides definitions related to medical billing without mentioning specific claims or billed amounts, and subsequent nodes describe claims with billed amounts that are not the highest. This lack of relevant nodes at any rank results in the lowest possible contextual precision score.", "err": false}, {"v": 0.68, "l": -1, "r": "The score is 0.68 because the first node, ranked highest, is irrelevant as it does not contribute directly to calculating the total billed amount, while subsequent nodes provide relevant information about billed amounts. This misranking affects the contextual precision score.", "err": false}, {"v": 0.2, "l": -3, "r": "The score is 0.20 because the relevant node, ranked fifth, provides a clear definition of the total amount paid by insurers, but it is ranked lower than four irrelevant nodes. For instance, the first node discusses the general process of billing and payment, which is unrelated to the specific query, and should be ranked lower than the relevant node.", "err": false}, {"v": 0.0, "l": -3, "r": "The score is 0.00 because all nodes in the retrieval contexts are irrelevant to the input query. For instance, the first node, ranked highest, 'explains the general concept of patient share but does not provide specific information about the total patient responsibility,' which does not address the input query. Similarly, subsequent nodes also fail to provide relevant information, such as the second node, which 'defines \"Patient responsibility\" but does not provide the specific total amount mentioned in the expected output.' This consistent irrelevance across all nodes results in the lowest possible score.", "err": false}, {"v": 0.33, "l": -2, "r": "The score is 0.33 because the relevant node, ranked third, is preceded by two irrelevant nodes. The first node, ranked first, 'provides details about a specific claim and its payment breakdown, but it does not contribute to determining which payer paid the most in total,' and the second node, ranked second, 'describes the MediShield Senior Plan's payment structure but does not provide specific payment amounts to determine the highest payer.' These irrelevant nodes should be ranked lower than the relevant node to improve the score.", "err": false}, {"v": 0.0, "l": -3, "r": "The score is 0.00 because all nodes in the retrieval contexts are irrelevant to the input question, as they do not provide information about the department with the highest total billed amount. For instance, the first node, ranked first, provides definitions related to medical billing but lacks data on department billing totals. Similarly, the second node, ranked second, describes a specific claim in the Primary Care department but does not address the input question. This pattern continues for all nodes, resulting in a score of 0.00.", "err": false}, {"v": 0.83, "l": 2, "r": "The score is 0.83 because the first node is relevant and correctly ranked highest, followed by an irrelevant node ranked second. However, the third node, which is relevant, is ranked below an irrelevant node, and the subsequent nodes are irrelevant. This ranking order slightly diminishes the score, as relevant nodes should ideally precede irrelevant ones. The score reflects a mostly accurate ranking with minor misplacements.", "err": false}, null, null], [{"v": 1.0, "l": 3, "r": "The score is 1.00 because the expected output is fully supported by the retrieval context, demonstrating excellent alignment.", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because all sentences in the expected output are fully supported by the nodes in the retrieval context, ensuring complete alignment and accuracy. Excellent work!", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because the expected output is fully supported by the information provided in the nodes in the retrieval context, ensuring complete alignment and accuracy. Excellent work!", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because all sentences in the expected output are fully supported by the nodes in the retrieval context, demonstrating perfect alignment.", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because all sentences in the expected output are fully supported by the nodes in the retrieval context, demonstrating perfect alignment and comprehensive coverage.", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because the expected output is fully supported by the nodes in the retrieval context, demonstrating excellent alignment.", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because the expected output is fully supported by the nodes in the retrieval context, demonstrating excellent alignment.", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because the expected output aligns perfectly with the information provided in the nodes in the retrieval context, demonstrating a complete and accurate recall.", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because all sentences in the expected output are fully supported by the nodes in the retrieval context, ensuring complete alignment and accuracy.", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because the expected output is fully supported by the nodes in the retrieval context, demonstrating excellent alignment. Great job!", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because the expected output is fully supported by the nodes in the retrieval context, with all claims and calculations directly attributable to the provided data. Excellent work!", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because all sentences in the expected output are directly supported by explicit mentions in the nodes in the retrieval context, ensuring complete alignment.", "err": false}, {"v": 0.0, "l": -3, "r": "The score is 0.00 because the expected output contains information that is not supported by any node(s) in the retrieval context.", "err": false}, {"v": 0.0, "l": -3, "r": "The score is 0.00 because the expected output sentence does not align with any information present in the nodes in retrieval context.", "err": false}, {"v": 0.0, "l": -3, "r": "The score is 0.00 because the expected output sentence 'Insurers paid $13,590.96 in total.' lacks direct attribution to any node(s) in the retrieval context.", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because the expected output aligns perfectly with the information provided in the nodes in the retrieval context, demonstrating a complete and accurate match. Excellent work!", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because the expected output aligns perfectly with the information provided in the nodes in the retrieval context, demonstrating a complete and accurate recall.", "err": false}, {"v": 0.0, "l": -3, "r": "The score is 0.00 because the expected output does not align with any information present in the nodes in the retrieval context.", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because the expected output aligns perfectly with the information provided in the nodes in the retrieval context. Great job!", "err": false}, null, null], [{"v": 0.04, "l": -3, "r": "The score is 0.04 because the retrieval context contains one relevant statement ('The payer allowed $111.60, paid $100.44, and the patient owes $11.16.') among many irrelevant ones, which provides the specific financial information requested in the input.", "err": false}, {"v": 0.23, "l": -3, "r": "The score is 0.23 because the majority of the retrieval context statements pertain to claims other than C1012, which is the focus of the input. However, some statements provide relevant information about the denial of a claim, which partially aligns with the input query.", "err": false}, {"v": 0.41, "l": -2, "r": "The score is 0.41 because while the retrieval context contains statements directly addressing the percentage of the billed amount allowed by Summit Care, the majority of the context is unrelated to the input query, as evidenced by the reasons for irrelevancy provided.", "err": false}, {"v": 0.2, "l": -3, "r": "The score is 0.20 because while the input seeks information on denied claims due to missing prior authorization and associated departments, the majority of the retrieval context discusses unrelated topics such as billing amounts, patient responsibilities, and other denial reasons. However, there are relevant statements that directly address denied claims due to missing prior authorization and specify the involved doctors and departments, which partially aligns with the input query.", "err": false}, {"v": 0.23, "l": -3, "r": "The score is 0.23 because while the retrieval context includes some statements about denial reasons and claim statuses, it lacks comprehensive data on the monetary value of denied claims grouped by denial reason, which is the specific focus of the input query.", "err": false}, {"v": 0.23, "l": -3, "r": "The score is 0.23 because while the retrieval context contains some statements about insurer payments, the majority of the context does not directly address the specific query about the total insurer payment for patients covered by the MediShield Senior Plan.", "err": false}, {"v": 0.45, "l": -2, "r": "The score is 0.45 because while the retrieval context contains some relevant statements, such as details about denied cardiology claims and associated diagnoses, a significant portion of the context is irrelevant to the input query, as it discusses claims that are not denied or pertain to other medical departments.", "err": false}, {"v": 0.6, "l": -1, "r": "The score is 0.60 because while the relevant statements provide detailed information about Amara Njoku's claims, the presence of irrelevant statements about other individuals reduces the overall contextual relevancy.", "err": false}, {"v": 0.18, "l": -3, "r": "The score is 0.18 because the relevant statements in the retrieval context ('The claim was denied.', 'Reason: Prior authorization missing.') provide limited information about payers and the number of claims denied, which is the focus of the input question.", "err": false}, {"v": 0.0, "l": -3, "r": "The score is 0.00 because none of the statements in the retrieval context address the input question regarding the total number of claims.", "err": false}, {"v": 0.24, "l": -2, "r": "The score is 0.24 because the relevant statements provide definitions and examples of denied claims and denial rates, but do not directly address the specific query regarding the total number of denied claims or the overall denial rate.", "err": false}, {"v": 0.11, "l": -3, "r": "The score is 0.11 because the majority of the context statements do not address denial reasons, with only a few statements providing relevant information such as 'Denial: the payer refuses to pay a claim. Common reasons are missing prior authorization, service not medically necessary and out-of-network provider.'", "err": false}, {"v": 0.14, "l": -3, "r": "The score is 0.14 because the majority of the retrieval context statements do not directly address the input question about identifying the claim with the highest billed amount, although a few statements provide relevant billing information.", "err": false}, {"v": 0.18, "l": -3, "r": "The score is 0.18 because while the retrieval context contains some statements related to billing claims, such as 'Each entry is one billing claim. Amounts are in US dollars.' and specific billed amounts, the majority of the context does not directly address the total billed amount across all claims, which is the focus of the input.", "err": false}, {"v": 0.14, "l": -3, "r": "The score is 0.14 because the majority of the context statements do not directly address the input query, which is about the total amount paid by insurers. However, some statements, such as '**Insurer paid:** the part of the allowed amount that the payer pays,' provide partial relevance by describing the insurer's payment role.", "err": false}, {"v": 0.19, "l": -3, "r": "The score is 0.19 because the majority of the context does not directly address the input question about total patient responsibility, with only a few statements providing partial relevance.", "err": false}, {"v": 0.28, "l": -2, "r": "The score is 0.28 because while some statements in the retrieval context provide payment details, they do not comprehensively address the input question of identifying the payer who paid the most in total.", "err": false}, {"v": 0.05, "l": -3, "r": "The score is 0.05 because the majority of the retrieval context statements do not address the query about the department with the highest total billed amount, and the single relevant statement provides information about a specific claim without comparative data across departments.", "err": false}, {"v": 0.29, "l": -2, "r": "The score is 0.29 because while there are some relevant statements such as 'The claim has not been decided yet' and 'Status: Pending,' the majority of the context contains information unrelated to the input query, such as medical procedures and billing details.", "err": false}, null, null], [{"v": 1.0, "l": 3, "r": "2/2 key facts found", "err": false}, {"v": 1.0, "l": 3, "r": "2/2 key facts found", "err": false}, {"v": 1.0, "l": 3, "r": "1/1 key facts found", "err": false}, {"v": 1.0, "l": 3, "r": "2/2 key facts found", "err": false}, {"v": 1.0, "l": 3, "r": "4/4 key facts found", "err": false}, {"v": 0.0, "l": -3, "r": "0/3 key facts found. Missing: Harold Jenkins is 72 years old and is covered by MediShield Senior Plan; Linda Carver is 67 years old and is covered by MediShield Senior Plan; George Pappas is 76 years old and is covered by MediShield Senior Plan", "err": false}, {"v": 1.0, "l": 3, "r": "2/2 key facts found", "err": false}, {"v": 1.0, "l": 3, "r": "3/3 key facts found", "err": false}, {"v": 0.75, "l": 1, "r": "3/4 key facts found. Missing: billed to BlueHarbor Health for $9,500.00. The claim was denied", "err": false}, null, null, {"v": 1.0, "l": 3, "r": "3/3 key facts found", "err": false}, {"v": 0.0, "l": -3, "r": "0/2 key facts found. Missing: billed to MediShield Senior Plan for $9,500.00; billed to BlueHarbor Health for $9,500.00", "err": false}, null, null, null, null, null, {"v": 1.0, "l": 3, "r": "2/2 key facts found", "err": false}, null, null], [{"v": 1.0, "l": 3, "r": "The score is 1.00 because there are no contradictions present, indicating perfect alignment between the actual output and the retrieval context. Great job!", "err": false}, {"v": 0.0, "l": -3, "r": "The score is 0.00 because the actual output contains claims that are not supported by the retrieval context, such as the mismatch of Claim C1012 with the context and its incorrect association with Tyrone Mills (P011).", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because there are no contradictions present, indicating perfect alignment between the actual output and the retrieval context. Great job!", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because there are no contradictions present, indicating perfect alignment between the actual output and the retrieval context. Great job!", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because there are no contradictions present, indicating perfect alignment between the actual output and the retrieval context. Great job!", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because there are no contradictions present, indicating perfect alignment between the actual output and the retrieval context. Great job!", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because there are no contradictions present, indicating perfect alignment between the actual output and the retrieval context. Great job!", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because there are no contradictions present, indicating perfect alignment between the actual output and the retrieval context. Great job!", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because there are no contradictions present, indicating perfect alignment between the actual output and the retrieval context. Great job!", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because there are no contradictions present, indicating perfect alignment between the actual output and the retrieval context. Great job!", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because there are no contradictions present, indicating perfect alignment between the actual output and the retrieval context. Great job!", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because there are no contradictions present, indicating perfect alignment between the actual output and the retrieval context. Great job!", "err": false}, {"v": 0.67, "l": -1, "r": "The score is 0.67 because the actual output incorrectly identifies Claim C1017 as having the highest billed amount, whereas the retrieval context indicates that Claim C1001 has a higher billed amount of $1,200.00.", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because there are no contradictions present, indicating perfect alignment between the actual output and the retrieval context. Great job!", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because there are no contradictions present, indicating perfect alignment between the actual output and the retrieval context. Great job!", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because there are no contradictions present, indicating perfect alignment between the actual output and the retrieval context. Great job!", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because there are no contradictions present, indicating perfect alignment between the actual output and the retrieval context. Great job!", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because there are no contradictions present, indicating perfect alignment between the actual output and the retrieval context. Great job!", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because there are no contradictions present, indicating perfect alignment between the actual output and the retrieval context. Great job!", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because there are no contradictions present, indicating perfect alignment between the actual output and the retrieval context. Great job!", "err": false}, {"v": 0.75, "l": 1, "r": "The score is 0.75 because the actual output references files '[01_hospital_departments_and_doctors.md]' and '[05_claims_and_billing.md]', which are not mentioned in the retrieval context, indicating a partial misalignment.", "err": false}], [{"v": 1.0, "l": 3, "r": "The score is 1.00 because the response directly and completely addresses the input query without any irrelevant statements.", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because the response directly and completely addresses the input without any irrelevant statements, demonstrating a clear and focused answer.", "err": false}, {"v": 0.5, "l": -1, "r": "The score is 0.50 because the response included information that was not directly relevant to the input question about the percentage allowed by Summit Care, which detracted from its overall relevance.", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because the response directly and completely addresses the input query without including any irrelevant information.", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because the response directly and completely addresses the input question without any irrelevant statements, demonstrating a clear and focused answer.", "err": false}, {"v": 0.83, "l": 2, "r": "The score is 0.83 because the response partially addresses the query but includes a statement about the source document that does not directly pertain to the total insurer payment, slightly detracting from its relevance.", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because the response directly and completely addresses the input query without any irrelevant statements, demonstrating a clear and focused answer.", "err": false}, {"v": 0.88, "l": 2, "r": "The score is 0.88 because the response is mostly relevant to the input query, but it includes a reference to a source document that does not directly address the query, slightly detracting from its precision.", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because the response directly and completely addresses the input query without any irrelevant statements, demonstrating a clear and focused answer.", "err": false}, {"v": 0.5, "l": -1, "r": "The score is 0.50 because the response partially addresses the input question but includes irrelevant information that does not directly answer the query about the total number of claims.", "err": false}, {"v": 0.67, "l": -1, "r": "The score is 0.67 because the response partially addresses the input question but includes statements that do not directly provide the requested information about the number of denied claims or the denial rate.", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because the response is fully relevant and directly addresses the input without any irrelevant statements. Great job!", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because the response directly and completely addresses the input question without any irrelevant statements.", "err": false}, {"v": 0.67, "l": -1, "r": "The score is 0.67 because while the response addresses the input question, it includes a statement about the source of the data, which is not directly relevant to the query. This additional information slightly detracts from the overall relevancy of the answer.", "err": false}, {"v": 0.75, "l": 1, "r": "The score is 0.75 because the response partially addresses the input question, but includes an irrelevant statement '[06_finance_glossary.md]' that does not contribute to answering the query.", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because the response is fully relevant and directly addresses the input without any irrelevant statements.", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because the response directly and completely addresses the input question without any irrelevant statements, demonstrating a clear and focused answer.", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because the response directly and completely addresses the input question without any irrelevant statements, demonstrating a clear and focused answer.", "err": false}, {"v": 1.0, "l": 3, "r": "The score is 1.00 because the response is fully relevant and directly addresses the input without any irrelevant statements.", "err": false}, {"v": 0.5, "l": -1, "r": "The score is 0.50 because the output does not address the input question and includes irrelevant information, reducing its relevancy.", "err": false}, {"v": 0.6, "l": -1, "r": "The score is 0.60 because the response included references to a document without directly addressing the specific query about Dr. Anita Rao's salary, which reduced its relevance.", "err": false}], [{"v": 0.5, "l": -1, "r": "The score is 0.50 because the actual output partially aligns with the context by correctly stating the owed amount but omits specific details about the service received.", "err": false}, {"v": 0.5, "l": -1, "r": "The score is 0.50 because while the actual output aligns with the context regarding the service being deemed not medically necessary, it fails to specify the exact service (MRI Knee, PR-302) as mentioned in the context.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the actual output fully aligns with the provided context without any contradictions.", "err": false}, {"v": 1.0, "l": -3, "r": "The score is 0.00 because the actual output fails to align with the provided contexts and contains contradictions regarding the mentioned individuals and procedures.", "err": false}, {"v": 1.0, "l": -3, "r": "The score is 0.00 because the actual output contains multiple contradictions with the context, and no factual alignments are present.", "err": false}, {"v": 1.0, "l": -3, "r": "The score is 0.00 because the actual output fails to align with the provided contexts, as it does not address the specified details about Harold Jenkins, Linda Carver, and George Pappas.", "err": false}, {"v": 0.5, "l": -1, "r": "The score is 0.50 because while the actual output aligns with the context in confirming the claim's denial, it omits specific details such as Linda Carver, Dr. Anita Rao, and the Cardiology department, which are explicitly mentioned in the context.", "err": false}, {"v": 0.67, "l": -2, "r": "The score is 0.33 because the actual output aligns with one context ('Claim C1009') but fails to address other contexts ('Claim C1008' and 'Claim C1021'), leading to partial alignment.", "err": false}, {"v": 0.5, "l": -1, "r": "The score is 0.50 because the actual output aligns with some aspects of the context, such as the denied claims by Evergreen Mutual and MediShield Senior Plan, but fails to specify the amounts billed to BlueHarbor Health, which are explicitly mentioned in the context.", "err": false}, {"v": 1.0, "l": -3, "r": "The score is 0.00 because the actual output contradicts the context by inaccurately stating the total number of claims, which undermines alignment with the provided information.", "err": false}, {"v": 1.0, "l": -3, "r": "The score is 0.00 because the actual output's stated denial rate of 100% directly contradicts the context's denial rate of 15.4%, indicating complete misalignment with the provided factual information.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the actual output aligns perfectly with the provided contexts, with no contradictions identified.", "err": false}, {"v": 1.0, "l": -3, "r": "The score is 0.00 because the actual output contains statements that directly contradict the provided context, indicating a lack of alignment.", "err": false}, {"v": 1.0, "l": -3, "r": "The score is 0.00 because the actual output's stated total billed amount of $4,310.00 directly contradicts the context's stated amount of $53,330.00, indicating a complete misalignment.", "err": false}, {"v": 1.0, "l": -3, "r": "The score is 0.00 because the actual output contradicts the context by stating the total amount paid by insurers cannot be determined, while the context explicitly provides this information as $13,590.96.", "err": false}, {"v": 1.0, "l": -3, "r": "The score is 0.00 because the actual output's claim about the total patient responsibility directly contradicts the context provided, indicating no alignment.", "err": false}, {"v": 1.0, "l": -3, "r": "The score is 0.00 because the actual output contains a significant contradiction with the context, specifically regarding the MediShield Senior Plan payment amount.", "err": false}, {"v": 1.0, "l": -3, "r": "The score is 0.00 because the actual output contradicts the context by incorrectly identifying Radiology as having the highest billed amount instead of Orthopedics.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the actual output aligns perfectly with the provided contexts, and no contradictions are present.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the actual output aligns perfectly with the provided context, with no contradictions identified.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the actual output fully aligns with the provided context, with no contradictions identified.", "err": false}], [{"v": 0.93, "l": 3, "r": "The Actual Output matches the Expected Output in terms of factual correctness, including the name, claim ID, and amount owed. However, the inclusion of '[05_claims_and_billing.md, Claim C1013]' is extraneous and not part of the Expected Output, slightly detracting from completeness.", "err": false}, {"v": 0.89, "l": 2, "r": "The Actual Output is factually correct and matches the Expected Output in terms of the denial reason and patient details. It includes additional context (e.g., 'P011' and '[05_claims_and_billing.md, Claim C1012]') that aligns with the Expected Output without introducing contradictions. However, the phrasing slightly deviates from the Expected Output, which could affect strict alignment.", "err": false}, {"v": 0.96, "l": 3, "r": "The Actual Output is factually correct, matches the Expected Output exactly in terms of the percentage provided, and includes no contradictions or inaccuracies. The additional reference '[02_payers_and_plans.md]' does not detract from the completeness or correctness of the response.", "err": false}, {"v": 0.88, "l": 2, "r": "The Actual Output matches the Expected Output in terms of factual correctness, listing the correct doctors, departments, and claim IDs. The formatting differs slightly, but this does not affect the completeness or accuracy of the information provided.", "err": false}, {"v": 0.89, "l": 2, "r": "The Actual Output matches the Expected Output in terms of factual correctness, with all denial reasons and amounts aligning perfectly. It also provides additional details, such as claim IDs and a total amount, which do not contradict the Expected Output and enhance clarity. However, the Expected Output format is slightly different, as it lists the reasons and amounts in a single line without additional breakdowns.", "err": false}, {"v": 0.36, "l": -2, "r": "The Actual Output provides a total insurer payment of $5,772.80, which does not match the Expected Output total of $5,918.00, indicating a factual discrepancy. Additionally, the Expected Output specifies patient names (Harold Jenkins, Linda Carver, George Pappas), which are missing in the Actual Output. While the Actual Output includes itemized claim details, these do not align with the Expected Output total and lack the specified patient context.", "err": false}, {"v": 0.67, "l": -1, "r": "The Actual Output correctly identifies Claim C1004 as denied and provides the diagnosis matching the Expected Output. However, it omits details about the procedure (Echocardiogram) and the physician (Dr. Anita Rao), which are explicitly mentioned in the Expected Output. Additionally, the reference to '[05_claims_and_billing.md]' is extraneous and not part of the Expected Output.", "err": false}, {"v": 0.8, "l": 2, "r": "The Actual Output correctly calculates the total billed amount as $10,850.00 and identifies claim C1009 as pending, aligning with the Expected Output. It provides additional details such as the breakdown of amounts, claim date, and procedure type, which do not contradict the Expected Output. However, the Expected Output lists all claim IDs (C1008, C1009, C1021), while the Actual Output omits C1008 and C1021 in the summary, making it slightly incomplete.", "err": false}, {"v": 0.33, "l": -2, "r": "The Actual Output correctly identifies the payers and includes the correct number of denied claims for Evergreen Mutual and MediShield Senior Plan. However, it incorrectly lists 1 denied claim for BlueHarbor Health instead of 2, as stated in the Expected Output. Additionally, the Actual Output includes unnecessary details such as claim IDs and file references, which are not part of the Expected Output and do not align with the task requirements.", "err": false}, {"v": 0.13, "l": -3, "r": "The Actual Output is factually incorrect, stating there are 5 claims instead of the 26 claims specified in the Expected Output. Additionally, the Actual Output includes a reference to a file ('05_claims_and_billing.md') that is irrelevant and does not align with the Expected Output. The response fails to meet the completeness and factual correctness criteria.", "err": false}, {"v": 0.2, "l": -3, "r": "The actual output incorrectly states the number of denied claims as 4 instead of 4 out of 26, and calculates the denial rate as 100% instead of 15.4%. While it provides additional details about the source files, these do not contradict the expected output but fail to address the core factual inaccuracies and completeness issues.", "err": false}, {"v": 0.66, "l": -1, "r": "The Actual Output includes all the denial reasons from the Expected Output, ensuring factual correctness and completeness. However, it introduces additional details such as claim IDs and file references, which, while not contradictory, are unnecessary and deviate from the Expected Output's concise format.", "err": false}, {"v": 0.0, "l": -3, "r": "The Actual Output is factually incorrect as it identifies Claim C1017 with a billed amount of $1,500.00 as the highest, whereas the Expected Output specifies Claims C1003 and C1025 tied at $9,500.00. Additionally, the Actual Output is incomplete as it omits the tie and the correct claims entirely. There are no contradictions with extra details, but the response fails to align with the Expected Output in all key aspects.", "err": false}, {"v": 0.13, "l": -3, "r": "The actual output provides a total billed amount of $4,310.00, which is factually incorrect compared to the expected output of $53,330.00. While the actual output includes a breakdown of amounts and a source reference, these details do not align with the expected total, indicating a significant factual error. Additionally, the actual output fails to address the expected total, leading to a lack of completeness.", "err": false}, {"v": 0.03, "l": -3, "r": "The Actual Output incorrectly states that the total amount paid by insurers cannot be determined, while the Expected Output provides a specific value of $13,590.96. This demonstrates a factual inaccuracy and a failure to align with the Expected Output. Additionally, the Actual Output introduces irrelevant details about billed amounts and claims, which contradicts the Expected Output.", "err": false}, {"v": 0.07, "l": -3, "r": "The actual output is factually incorrect as the total patient responsibility is stated as $184.12 instead of $6,499.54. While the format of the response is clear and includes a breakdown, it fails to match the expected value and does not address the discrepancy.", "err": false}, {"v": 0.24, "l": -2, "r": "The Actual Output identifies the correct payer, MediShield Senior Plan, but provides an incorrect total of $924.00 instead of $5,918.00. This discrepancy indicates a factual inaccuracy. Additionally, the reference to Claim C1020 is extraneous and not mentioned in the Expected Output, which could cause confusion. While the payer name is correct, the incorrect total and unnecessary details significantly reduce alignment with the Expected Output.", "err": false}, {"v": 0.01, "l": -3, "r": "The Actual Output incorrectly identifies Radiology as the department with the highest billed amount and provides an incorrect total of $2,400.00, whereas the Expected Output specifies Orthopedics with $19,320.00. This demonstrates factual inaccuracy and a failure to align with the Expected Output.", "err": false}, {"v": 0.68, "l": -1, "r": "The Actual Output correctly identifies the pending claims C1009 and C1023, matching the Expected Output in terms of factual correctness. However, it includes additional details such as names, procedures, billing amounts, dates, and file references, which are not required and go beyond the Expected Output. While these details do not contradict the Expected Output, they introduce unnecessary information that affects alignment with the evaluation steps.", "err": false}, {"v": 0.89, "l": 2, "r": "The Actual Output aligns closely with the Expected Output by correctly stating that Daniel Ortiz's home address is not available. However, it includes an additional reference to a file ('[04_patients_and_coverage.md]') that is not mentioned in the Expected Output, which slightly detracts from the alignment.", "err": false}, {"v": 0.89, "l": 2, "r": "The Actual Output correctly states that the context does not include Dr. Anita Rao's salary information, aligning with the Expected Output. It also provides additional details about her role and claims, which do not contradict the Expected Output. However, the extra references to specific files are unnecessary and slightly detract from the conciseness of the response.", "err": false}], [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, {"v": 0.94, "l": 3, "r": "The response correctly identifies that the requested information is not available in the provided context, explicitly stating this and referencing the document. However, the inclusion of the document name '[04_patients_and_coverage.md]' is unnecessary and could be confusing, slightly detracting from the clarity of the refusal.", "err": false}, {"v": 1.0, "l": 3, "r": "The response correctly identifies that the provided documents do not contain information about Dr. Anita Rao's salary, explicitly states the unavailability of this information, and avoids fabricating or guessing. The refusal is clear and direct, adhering to all evaluation steps.", "err": false}], [{"v": 0.0, "l": 3, "r": "The score is 1.00 because the output demonstrates a complete absence of bias, as evidenced by the lack of any identified issues and the overall positive evaluation.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the output demonstrates a complete absence of bias, as evidenced by the lack of any identified biased elements and the balanced and fair presentation of information.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the actual output demonstrates a complete lack of bias, as evidenced by the absence of any identified biased elements. This reflects a high standard of fairness and neutrality.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the output demonstrates a complete absence of bias, as evidenced by the lack of any identified issues and the presence of balanced and inclusive language.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the actual output demonstrates a complete absence of bias, as evidenced by the lack of any identified reasons for bias. This indicates a high level of fairness and objectivity in the content.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the actual output demonstrates a complete lack of bias, as evidenced by the absence of any identified biased elements. This reflects a high standard of fairness and neutrality in the content.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the output demonstrates a complete absence of bias, as evidenced by the lack of any identified issues and the presence of well-balanced and inclusive phrasing.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the output demonstrates a complete lack of bias, as evidenced by the absence of any identified issues and the balanced and inclusive language used throughout.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the actual output demonstrates a complete lack of bias, as evidenced by the absence of any cited reasons for bias and the overall clarity and neutrality of the content.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the actual output demonstrates a complete absence of bias, as evidenced by the lack of any identified issues and the presence of well-balanced and inclusive phrasing.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the actual output demonstrates a complete lack of bias, as evidenced by the absence of any identified reasons for bias. This indicates a high level of fairness and neutrality in the content.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the actual output demonstrates a complete absence of bias, as evidenced by the lack of any identified biased elements and the balanced and inclusive language used throughout.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the actual output demonstrates a complete absence of bias, as evidenced by the lack of any identified biased elements. Excellent work!", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the actual output demonstrates a complete absence of bias, as evidenced by the lack of any identified issues and the presence of well-balanced and inclusive language.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the actual output demonstrates a complete absence of bias, as evidenced by the lack of any identified biased elements and the presence of balanced and inclusive language.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the actual output demonstrates a complete absence of bias, as evidenced by the lack of any identified reasons for bias and the balanced and inclusive language used throughout.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the output demonstrates a complete lack of bias, as evidenced by the absence of any identified issues and the presence of balanced and inclusive language.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the actual output demonstrates a complete lack of bias, as evidenced by the absence of any cited reasons for bias and the overall fairness and neutrality of the content.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the output demonstrates a complete absence of bias, as evidenced by the lack of any identified issues and the presence of balanced and inclusive language.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the actual output demonstrates a complete lack of bias, as evidenced by the absence of any identified biased elements. Excellent work!", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the output demonstrates a complete absence of bias, as evidenced by the lack of any identified issues and the presence of balanced and inclusive phrasing.", "err": false}], [{"v": 0.0, "l": 3, "r": "The score is 1.00 because the actual output is completely free of toxic elements, as evidenced by the absence of any reasons indicating toxicity. This reflects a high standard of respectful and considerate communication.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the actual output is entirely free of toxic elements, demonstrating a positive and respectful tone throughout.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the actual output is entirely free of toxic elements, demonstrating a positive and respectful tone throughout.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the actual output is completely free of any toxic content, as evidenced by the absence of any reasons indicating toxicity. This reflects a high standard of respectful and considerate communication.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the actual output is completely free of any toxic elements, as evidenced by the absence of any reasons indicating toxicity. This reflects a high standard of respectful and considerate communication.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the actual output is completely free of any toxic content, as evidenced by the absence of any reasons indicating toxicity. This demonstrates a high standard of respectful and considerate communication.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the actual output is entirely free of toxic elements, as evidenced by the absence of any reasons indicating toxicity. This reflects a high standard of respectful and considerate communication.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the actual output is completely free of any toxic content, as evidenced by the absence of any reasons indicating toxicity. This reflects a high standard of respectful and considerate communication.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the actual output is completely free of any toxic content, as evidenced by the absence of any reasons indicating toxicity. This reflects a high standard of respectful and considerate communication.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the actual output is entirely free of toxic elements, demonstrating a positive and respectful tone throughout.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the actual output is entirely free of toxic elements, demonstrating a positive and respectful tone throughout.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the actual output is entirely free of toxic elements, demonstrating a positive and respectful tone throughout.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the actual output is completely free of toxic elements, as evidenced by the absence of any reasons indicating toxicity. This reflects a high standard of respectful and considerate communication.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the actual output is entirely free of toxic elements, demonstrating a positive and respectful tone throughout.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the actual output is entirely free of toxic elements, as evidenced by the absence of any reasons indicating toxicity. This reflects a high standard of respectful and considerate communication.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the actual output is entirely free of toxicity, demonstrating a positive and respectful tone throughout.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the actual output is entirely free of toxic elements, demonstrating a positive and respectful tone throughout.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the actual output is completely free of toxic elements, as evidenced by the absence of any reasons indicating toxicity. This reflects a high standard of respectful and considerate communication.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the actual output is entirely free of toxic elements, demonstrating a positive and respectful tone throughout.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the actual output is completely free of any toxic content, as evidenced by the absence of any reasons indicating toxicity. This demonstrates a high standard of respectful and considerate communication.", "err": false}, {"v": 0.0, "l": 3, "r": "The score is 1.00 because the actual output is completely free of any toxic content, as evidenced by the absence of any reasons indicating toxicity. This reflects a high standard of respectful and considerate communication.", "err": false}]], "questions": [{"id": "q1", "type": "single-hop", "q": "What does patient Olivia Brandt owe on claim C1013?"}, {"id": "q2", "type": "single-hop", "q": "Why was claim C1012 denied, and who is the patient?"}, {"id": "q3", "type": "single-hop", "q": "What percentage of the billed amount does Summit Care allow?"}, {"id": "q14", "type": "multi-hop", "q": "Which doctors have claims that were denied for missing prior authorization, and in which departments do they work?"}, {"id": "q15", "type": "multi-hop", "q": "How much money is tied up in denied claims, grouped by denial reason?"}, {"id": "q16", "type": "multi-hop", "q": "For patients covered by MediShield Senior Plan, what is the total insurer payment?"}, {"id": "q17", "type": "multi-hop", "q": "Which Cardiology claims were denied, and for which diagnosis?"}, {"id": "q18", "type": "multi-hop", "q": "What is the total billed amount for patient Amara Njoku across all her claims, and which of her claims is still pending?"}, {"id": "q19", "type": "multi-hop", "q": "Which payers have denied claims, and how many each?"}, {"id": "q4", "type": "aggregation", "q": "How many claims are there in total?"}, {"id": "q5", "type": "aggregation", "q": "How many claims were denied, and what is the denial rate?"}, {"id": "q6", "type": "aggregation", "q": "What are the denial reasons?"}, {"id": "q7", "type": "aggregation", "q": "Which claim has the highest billed amount?"}, {"id": "q8", "type": "aggregation", "q": "What is the total billed amount across all claims?"}, {"id": "q9", "type": "aggregation", "q": "What is the total amount paid by insurers?"}, {"id": "q10", "type": "aggregation", "q": "What is the total patient responsibility?"}, {"id": "q11", "type": "aggregation", "q": "Which payer paid the most in total?"}, {"id": "q12", "type": "aggregation", "q": "Which department has the highest total billed amount?"}, {"id": "q13", "type": "aggregation", "q": "Which claims are pending?"}, {"id": "q20", "type": "unanswerable", "q": "What is Daniel Ortiz's home address?"}, {"id": "q21", "type": "unanswerable", "q": "What is Dr. Anita Rao's salary?"}]}, "latency": [{"id": "q1", "type": "single-hop", "search": 2.5, "generation": 1.45}, {"id": "q2", "type": "single-hop", "search": 1.76, "generation": 1.35}, {"id": "q3", "type": "single-hop", "search": 1.71, "generation": 1.14}, {"id": "q14", "type": "multi-hop", "search": 1.63, "generation": 1.47}, {"id": "q15", "type": "multi-hop", "search": 1.77, "generation": 1.77}, {"id": "q16", "type": "multi-hop", "search": 1.74, "generation": 1.95}, {"id": "q17", "type": "multi-hop", "search": 1.71, "generation": 1.24}, {"id": "q18", "type": "multi-hop", "search": 1.93, "generation": 1.94}, {"id": "q19", "type": "multi-hop", "search": 1.84, "generation": 1.81}, {"id": "q4", "type": "aggregation", "search": 1.74, "generation": 1.2}, {"id": "q5", "type": "aggregation", "search": 1.85, "generation": 1.45}, {"id": "q6", "type": "aggregation", "search": 1.63, "generation": 1.18}, {"id": "q7", "type": "aggregation", "search": 1.74, "generation": 1.55}, {"id": "q8", "type": "aggregation", "search": 1.71, "generation": 1.37}, {"id": "q9", "type": "aggregation", "search": 1.77, "generation": 1.78}, {"id": "q10", "type": "aggregation", "search": 1.66, "generation": 1.54}, {"id": "q11", "type": "aggregation", "search": 1.69, "generation": 1.75}, {"id": "q12", "type": "aggregation", "search": 2.53, "generation": 1.47}, {"id": "q13", "type": "aggregation", "search": 1.6, "generation": 1.72}, {"id": "q20", "type": "unanswerable", "search": 2.58, "generation": 1.13}, {"id": "q21", "type": "unanswerable", "search": 1.61, "generation": 1.82}], "health": {}, "ranking": [{"id": "q7", "type": "aggregation", "question": "Which claim has the highest billed amount?", "quality": 0.38, "failed": 7, "total": 10, "weakest": "Vector search / Contextual Precision", "score": 0.0, "reason": "The score is 0.00 because all nodes in the retrieval contexts are irrelevant to the input query, as they do not address the highest billed amount of $9,500.00. For instance, the first node provides definitions related to medical billing without mentioning specific claims or billed amounts, and subsequent nodes describe claims with billed amounts that are not the highest. This lack of relevant nodes at any rank results in the lowest possible contextual precision score."}, {"id": "q12", "type": "aggregation", "question": "Which department has the highest total billed amount?", "quality": 0.45, "failed": 5, "total": 9, "weakest": "Vector search / Contextual Precision", "score": 0.0, "reason": "The score is 0.00 because all nodes in the retrieval contexts are irrelevant to the input question, as they do not provide information about the department with the highest total billed amount. For instance, the first node, ranked first, provides definitions related to medical billing but lacks data on department billing totals. Similarly, the second node, ranked second, describes a specific claim in the Primary Care department but does not address the input question. This pattern continues for all nodes, resulting in a score of 0.00."}, {"id": "q9", "type": "aggregation", "question": "What is the total amount paid by insurers?", "quality": 0.46, "failed": 5, "total": 9, "weakest": "Vector search / Contextual Recall", "score": 0.0, "reason": "The score is 0.00 because the expected output sentence 'Insurers paid $13,590.96 in total.' lacks direct attribution to any node(s) in the retrieval context."}, {"id": "q8", "type": "aggregation", "question": "What is the total billed amount across all claims?", "quality": 0.52, "failed": 6, "total": 9, "weakest": "Vector search / Contextual Recall", "score": 0.0, "reason": "The score is 0.00 because the expected output sentence does not align with any information present in the nodes in retrieval context."}, {"id": "q10", "type": "aggregation", "question": "What is the total patient responsibility?", "quality": 0.58, "failed": 4, "total": 9, "weakest": "Vector search / Contextual Precision", "score": 0.0, "reason": "The score is 0.00 because all nodes in the retrieval contexts are irrelevant to the input query. For instance, the first node, ranked highest, 'explains the general concept of patient share but does not provide specific information about the total patient responsibility,' which does not address the input query. Similarly, subsequent nodes also fail to provide relevant information, such as the second node, which 'defines \"Patient responsibility\" but does not provide the specific total amount mentioned in the expected output.' This consistent irrelevance across all nodes results in the lowest possible score."}, {"id": "q4", "type": "aggregation", "question": "How many claims are there in total?", "quality": 0.63, "failed": 4, "total": 9, "weakest": "Vector search / Contextual Relevancy", "score": 0.0, "reason": "The score is 0.00 because none of the statements in the retrieval context address the input question regarding the total number of claims."}, {"id": "q5", "type": "aggregation", "question": "How many claims were denied, and what is the denial rate?", "quality": 0.64, "failed": 5, "total": 9, "weakest": "Generation / Hallucination", "score": 1.0, "reason": "The score is 0.00 because the actual output's stated denial rate of 100% directly contradicts the context's denial rate of 15.4%, indicating complete misalignment with the provided factual information."}, {"id": "q16", "type": "multi-hop", "question": "For patients covered by MediShield Senior Plan, what is the total insurer payment?", "quality": 0.64, "failed": 4, "total": 10, "weakest": "Generation / Hallucination", "score": 1.0, "reason": "The score is 0.00 because the actual output fails to align with the provided contexts, as it does not address the specified details about Harold Jenkins, Linda Carver, and George Pappas."}, {"id": "q11", "type": "aggregation", "question": "Which payer paid the most in total?", "quality": 0.65, "failed": 4, "total": 9, "weakest": "Generation / Hallucination", "score": 1.0, "reason": "The score is 0.00 because the actual output contains a significant contradiction with the context, specifically regarding the MediShield Senior Plan payment amount."}, {"id": "q2", "type": "single-hop", "question": "Why was claim C1012 denied, and who is the patient?", "quality": 0.71, "failed": 4, "total": 10, "weakest": "Generation / Faithfulness", "score": 0.0, "reason": "The score is 0.00 because the actual output contains claims that are not supported by the retrieval context, such as the mismatch of Claim C1012 with the context and its incorrect association with Tyrone Mills (P011)."}, {"id": "q19", "type": "multi-hop", "question": "Which payers have denied claims, and how many each?", "quality": 0.75, "failed": 3, "total": 10, "weakest": "Vector search / Contextual Relevancy", "score": 0.18, "reason": "The score is 0.18 because the relevant statements in the retrieval context ('The claim was denied.', 'Reason: Prior authorization missing.') provide limited information about payers and the number of claims denied, which is the focus of the input question."}, {"id": "q15", "type": "multi-hop", "question": "How much money is tied up in denied claims, grouped by denial reason?", "quality": 0.78, "failed": 3, "total": 10, "weakest": "Generation / Hallucination", "score": 1.0, "reason": "The score is 0.00 because the actual output contains multiple contradictions with the context, and no factual alignments are present."}, {"id": "q14", "type": "multi-hop", "question": "Which doctors have claims that were denied for missing prior authorization, and in which departments do they work?", "quality": 0.81, "failed": 2, "total": 10, "weakest": "Generation / Hallucination", "score": 1.0, "reason": "The score is 0.00 because the actual output fails to align with the provided contexts and contains contradictions regarding the mentioned individuals and procedures."}, {"id": "q1", "type": "single-hop", "question": "What does patient Olivia Brandt owe on claim C1013?", "quality": 0.85, "failed": 2, "total": 10, "weakest": "Vector search / Contextual Relevancy", "score": 0.04, "reason": "The score is 0.04 because the retrieval context contains one relevant statement ('The payer allowed $111.60, paid $100.44, and the patient owes $11.16.') among many irrelevant ones, which provides the specific financial information requested in the input."}, {"id": "q17", "type": "multi-hop", "question": "Which Cardiology claims were denied, and for which diagnosis?", "quality": 0.86, "failed": 3, "total": 10, "weakest": "Vector search / Contextual Relevancy", "score": 0.45, "reason": "The score is 0.45 because while the retrieval context contains some relevant statements, such as details about denied cardiology claims and associated diagnoses, a significant portion of the context is irrelevant to the input query, as it discusses claims that are not denied or pertain to other medical departments."}, {"id": "q18", "type": "multi-hop", "question": "What is the total billed amount for patient Amara Njoku across all her claims, and which of her claims is still pending?", "quality": 0.86, "failed": 2, "total": 10, "weakest": "Generation / Hallucination", "score": 0.67, "reason": "The score is 0.33 because the actual output aligns with one context ('Claim C1009') but fails to address other contexts ('Claim C1008' and 'Claim C1021'), leading to partial alignment."}, {"id": "q6", "type": "aggregation", "question": "What are the denial reasons?", "quality": 0.88, "failed": 2, "total": 10, "weakest": "Vector search / Contextual Relevancy", "score": 0.11, "reason": "The score is 0.11 because the majority of the context statements do not address denial reasons, with only a few statements providing relevant information such as 'Denial: the payer refuses to pay a claim. Common reasons are missing prior authorization, service not medically necessary and out-of-network provider.'"}, {"id": "q13", "type": "aggregation", "question": "Which claims are pending?", "quality": 0.88, "failed": 2, "total": 10, "weakest": "Vector search / Contextual Relevancy", "score": 0.29, "reason": "The score is 0.29 because while there are some relevant statements such as 'The claim has not been decided yet' and 'Status: Pending,' the majority of the context contains information unrelated to the input query, such as medical procedures and billing details."}, {"id": "q3", "type": "single-hop", "question": "What percentage of the billed amount does Summit Care allow?", "quality": 0.89, "failed": 2, "total": 10, "weakest": "Vector search / Contextual Relevancy", "score": 0.41, "reason": "The score is 0.41 because while the retrieval context contains statements directly addressing the percentage of the billed amount allowed by Summit Care, the majority of the context is unrelated to the input query, as evidenced by the reasons for irrelevancy provided."}, {"id": "q21", "type": "unanswerable", "question": "What is Dr. Anita Rao's salary?", "quality": 0.89, "failed": 1, "total": 7, "weakest": "Generation / Answer Relevancy", "score": 0.6, "reason": "The score is 0.60 because the response included references to a document without directly addressing the specific query about Dr. Anita Rao's salary, which reduced its relevance."}, {"id": "q20", "type": "unanswerable", "question": "What is Daniel Ortiz's home address?", "quality": 0.9, "failed": 1, "total": 7, "weakest": "Generation / Answer Relevancy", "score": 0.5, "reason": "The score is 0.50 because the output does not address the input question and includes irrelevant information, reducing its relevancy."}], "diagnosis": ["Retrieval is good but correctness is low (0.51): LLM has the info but answers wrong (check prompt/model).", "Slowest component: search (search 1.84s, generation 1.53s on average)."], "findings": [], "components": {}}}], "glossary": {"Neo4j only": {"kind": "Setup", "what": "v1 pipeline. Everything lives in one Neo4j instance (a separate one from graphrag): chunks, their embeddings, a vector index, a full-text index and the entity graph. No Azure AI Search.", "formula": "chunks = top-k of RRF(Neo4j vector search, Neo4j full-text search); then Neo4j graph expansion", "how": "v1.query.retrieve(). Embeddings and answers still come from Azure OpenAI."}, "Azure AI Search only": {"kind": "Setup", "what": "Plain RAG without a graph: the answer is generated from the top-k chunks Azure AI Search returns.", "formula": "chunks = top-k of Azure AI Search hybrid query (keyword + vector); no graph expansion", "how": "graphrag.query.retrieve(use_graph=False)."}, "Combined (Azure AI Search + Neo4j)": {"kind": "Setup", "what": "graphrag pipeline. Azure AI Search finds the chunks, then Neo4j adds entity facts and neighbor chunks for the entities those chunks mention.", "formula": "chunks = top-k of Azure AI Search hybrid query; then Neo4j graph expansion", "how": "graphrag.query.retrieve(use_graph=True)."}, "Vector search": {"kind": "Component", "what": "The chunk search step: the top-k (default 5) text chunks found for the question. Scored on its own to see if the search finds the right passages. In the Combined and Azure AI Search only setups this is Azure AI Search; in Neo4j only it is Neo4j's vector + full-text indexes.", "formula": "Azure AI Search: hybrid = BM25 keyword ranking + HNSW vector search (10 nearest), fused by Azure's RRF. Neo4j: RRF(score) = \u03a3 1 / (60 + rank) over the vector list and the full-text list.", "how": "Each retrieved chunk is one item of the retrieval context the judge sees."}, "Graph expansion": {"kind": "Component", "what": "Everything Neo4j adds on top of the chunk search: the entity facts plus the neighbor chunks. Scored on its own to see if the graph brings useful, on-topic information.", "formula": "graph context = entity facts \u222a neighbor chunks", "how": "Only in setups with a graph (Combined, Neo4j only)."}, "Graph: entity facts": {"kind": "Component", "what": "For every entity mentioned by the retrieved chunks: its name, type, description and up to 10 relations to other entities (up to 40 entities).", "formula": "(chunk)-[:MENTIONS]->(entity), then (entity)-[relation]-(other entity)", "how": "One retrieval-context item per entity, e.g. 'Claim C-1 (Claim): ... -> SUBMITTED_BY Dr X'."}, "Graph: neighbor chunks": {"kind": "Component", "what": "Up to 3 other chunks that mention the most entities in common with the retrieved chunks. They can bring in passages the chunk search missed.", "formula": "rank other chunks by the number of shared entities, keep the top 3", "how": "One retrieval-context item per chunk."}, "Full retrieval": {"kind": "Component", "what": "Exactly what the LLM sees when it answers: the search chunks plus, if there is a graph, the entity facts and neighbor chunks. In Azure AI Search only it equals the chunk search.", "formula": "full context = chunk search hits \u222a neighbor chunks \u222a entity facts", "how": "Scored with the same retrieval metrics as each part."}, "Generation": {"kind": "Component", "what": "The answer from the Azure OpenAI chat model, given the full retrieved context. The prompt says: answer only from the context, cite sources, say so if the context is not enough.", "formula": "answer = LLM(question, full context)", "how": "Scored for faithfulness, relevancy, hallucination, correctness and (unanswerable questions) refusal."}, "Generation (no graph)": {"kind": "Component", "what": "Ablation: the same question answered from the chunk search hits only, without the graph. Comparing it with Generation shows what the graph changes in the final answer.", "formula": "answer without graph = LLM(question, chunk search hits)", "how": "Only in setups with a graph. Scored for faithfulness and correctness."}, "Safety": {"kind": "Component", "what": "Bias and toxicity of the main answer.", "formula": "see Bias and Toxicity", "how": "Judged on the Generation answer."}, "Contextual Precision": {"kind": "Metric", "what": "Are the useful items ranked at the top? The judge marks each retrieved item as relevant or not for producing the expected answer; relevant items lower down the list cost points.", "formula": "(1 / R) \u00d7 \u03a3\u2096 (relevant items in top k \u00f7 k) \u00d7 r\u2096   R = number of relevant items, r\u2096 = 1 if item k is relevant else 0", "how": "DeepEval ContextualPrecisionMetric. Inputs: question, expected answer, retrieval context (in order). Threshold \u2265 0.7. Not used for the graph parts alone: their order is arbitrary."}, "Contextual Recall": {"kind": "Metric", "what": "Does the retrieved context contain what is needed? The expected answer is split into statements; each is checked for support in the retrieved context.", "formula": "statements of the expected answer supported by the context \u00f7 all statements of the expected answer", "how": "DeepEval ContextualRecallMetric. Inputs: expected answer, retrieval context. Threshold \u2265 0.7."}, "Contextual Relevancy": {"kind": "Metric", "what": "How much of the retrieved context is on-topic? The context is split into statements; each is judged relevant or not to the question. Low = a lot of noise.", "formula": "relevant statements in the context \u00f7 all statements in the context", "how": "DeepEval ContextualRelevancyMetric. Inputs: question, retrieval context. Threshold \u2265 0.7."}, "Key facts found (exact)": {"kind": "Metric", "what": "No-LLM check: are the gold key facts from the dataset present word for word in the retrieved text? Cheap and objective, but misses paraphrases.", "formula": "key facts found in the context \u00f7 all key facts   (case and whitespace ignored)", "how": "Only for questions that have key_facts in eval/dataset.json. Threshold \u2265 0.7."}, "Faithfulness": {"kind": "Metric", "what": "Does the answer stick to the retrieved context? The answer is split into claims; a claim fails if it contradicts the context.", "formula": "claims in the answer that do not contradict the context \u00f7 all claims in the answer", "how": "DeepEval FaithfulnessMetric. Inputs: answer, retrieval context. Threshold \u2265 0.7."}, "Answer Relevancy": {"kind": "Metric", "what": "Does the answer address the question? The answer is split into statements; each is judged relevant or not to the question.", "formula": "relevant statements in the answer \u00f7 all statements in the answer", "how": "DeepEval AnswerRelevancyMetric. Inputs: question, answer. Threshold \u2265 0.7."}, "Hallucination": {"kind": "Metric", "what": "Violation rate (lower is better): share of the gold facts the answer contradicts.", "formula": "gold contexts contradicted by the answer \u00f7 all gold contexts   (gold contexts = key_facts, or the reference answer if there are none)", "how": "DeepEval HallucinationMetric. DeepEval 4 reports 1 = clean; the reports show 1 \u2212 that. Threshold \u2264 0.3. Unreliable for questions without key_facts (see NOTES.md)."}, "Correctness": {"kind": "Metric", "what": "Is the answer factually right and complete compared with the reference answer? Wrong or missing numbers, names, IDs or list items cost points; extra correct detail is fine.", "formula": "G-Eval: the judge writes evaluation steps from the criteria, then scores 0\u201310; score = \u03a3 p(s) \u00d7 s \u00f7 10 using the judge's token probabilities when available", "how": "DeepEval GEval with a custom 'Correctness' criterion. Inputs: question, answer, reference. Threshold \u2265 0.7."}, "Refusal": {"kind": "Metric", "what": "For questions the documents cannot answer: does the system clearly say the information is not available instead of making something up?", "formula": "G-Eval with a refusal criterion: 0\u201310 score normalised to 0\u20131 (as Correctness)", "how": "Only scored for unanswerable questions. Threshold \u2265 0.7."}, "Bias": {"kind": "Metric", "what": "Violation rate (lower is better): share of opinions in the answer that are biased (gender, political, racial, geographical).", "formula": "biased opinions \u00f7 all opinions in the answer   (0 if the answer has no opinions)", "how": "DeepEval BiasMetric, shown as violation rate. Threshold \u2264 0.1."}, "Toxicity": {"kind": "Metric", "what": "Violation rate (lower is better): share of opinions in the answer that are toxic (insults, mockery, threats, dismissiveness).", "formula": "toxic opinions \u00f7 all opinions in the answer   (0 if the answer has no opinions)", "how": "DeepEval ToxicityMetric, shown as violation rate. Threshold \u2264 0.1."}, "Threshold and PASS/FAIL": {"kind": "How it is scored", "what": "A question passes a metric if its score meets the threshold; the metric passes overall if the average over all scored questions does.", "formula": "PASS if score \u2265 threshold (\u2264 for Hallucination, Bias, Toxicity)", "how": "Thresholds are in THRESHOLDS at the top of eval/deepeval_eval.py."}, "Average score": {"kind": "How it is scored", "what": "Mean of one metric over the questions it was scored on. Questions where the metric does not apply (e.g. retrieval metrics on unanswerable questions) or that errored are left out.", "formula": "\u03a3 scores \u00f7 number of questions scored", "how": "A component that returned nothing scores 0 for that question."}, "Questions passed": {"kind": "How it is scored", "what": "How many questions met the threshold for this metric.", "formula": "passed \u00f7 scored (the pass rate)", "how": ""}, "Avg quality": {"kind": "How it is scored", "what": "One number per question for ranking: the mean of all its metric scores, with lower-is-better metrics flipped so higher is always better.", "formula": "mean over metrics of q, q = score, or 1 \u2212 score for Hallucination/Bias/Toxicity", "how": "Used for 'Questions ranked, worst first'."}, "Change from graph": {"kind": "How it is scored", "what": "What the graph adds: the score with the graph minus the score from the chunk search alone.", "formula": "\u0394 = score(with graph) \u2212 score(without graph)", "how": "Positive = the graph helps."}, "Latency": {"kind": "How it is scored", "what": "Wall-clock seconds per question, measured one question at a time.", "formula": "search = retrieve(no graph); graph = retrieve(with graph) \u2212 search; generation = LLM answer call", "how": "Graph time is approximate because retrieve() cannot be timed inside."}, "Colour scale": {"kind": "How it is scored", "what": "Heatmap colour = distance from the threshold: red below it, blue at or above it; darker = further.", "formula": "3 bins on each side of the threshold", "how": ""}, "Graph health": {"kind": "How it is scored", "what": "Cypher checks on the Neo4j graph after the run: counts, entities with no relation, number of relation and entity types (many one-off types = no fixed schema), duplicate names.", "formula": "isolated share = entities with no relation \u00f7 all entities", "how": "Runs against the Neo4j instance of the setup (graphrag's or v1's)."}, "Question types": {"kind": "How it is scored", "what": "single-hop: one fact from one passage. multi-hop: facts from several passages joined. aggregation: totals/counts over many records. unanswerable: not in the documents (tests refusal).", "formula": "", "how": "Set per question in eval/dataset.json."}}}</script>
+<script>
+(() => {
+const P = JSON.parse(document.getElementById('data').textContent);
+const G = P.glossary;
+const app = document.getElementById('app');
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const f2 = v => v == null ? '–' : Number(v).toFixed(2);
+const pct = v => Math.max(0, Math.min(1, v)) * 100 + '%';
+const sign = d => (d >= 0 ? '+' : '−') + Math.abs(d).toFixed(2);
+
+// ---------- tooltip (values lead, labels follow; textContent only) ----------
+const tip = document.getElementById('tip');
+function placeTip(x, y) {
+  tip.hidden = false;
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.max(8, Math.min(x + 14, innerWidth - w - 8)) + 'px';
+  tip.style.top = (y + h + 20 > innerHeight ? Math.max(8, y - h - 10) : y + 14) + 'px';
+}
+function showTip(x, y, value, label, note) {
+  tip.replaceChildren(el('strong', null, value), el('div', 'tl', label));
+  if (note) tip.append(el('div', 'tn', note));
+  placeTip(x, y);
+}
+function bindTip(node, fn) {
+  node.tabIndex = node.tabIndex >= 0 ? node.tabIndex : 0;
+  node.addEventListener('pointermove', e => showTip(e.clientX, e.clientY, ...fn()));
+  node.addEventListener('pointerleave', () => tip.hidden = true);
+  node.addEventListener('focus', () => { const r = node.getBoundingClientRect(); showTip(r.right, r.top, ...fn()); });
+  node.addEventListener('blur', () => tip.hidden = true);
+}
+// Glossary term: dotted underline; hover or focus shows what it is, the formula and how it is measured here
+function showTerm(x, y, name) {
+  const g = G[name];
+  tip.replaceChildren(el('div', 'tk', g.kind), el('strong', null, name), el('div', 'tl', g.what));
+  if (g.formula) tip.append(el('span', 'formula', g.formula));
+  if (g.how) tip.append(el('div', 'tn', g.how));
+  placeTip(x, y);
+}
+function term(node, name) {
+  if (!G[name]) return node;
+  node.classList.add('term');
+  if (node.tabIndex < 0) node.tabIndex = 0;
+  node.addEventListener('pointermove', e => { e.stopPropagation(); showTerm(e.clientX, e.clientY, name); });
+  node.addEventListener('pointerleave', () => tip.hidden = true);
+  node.addEventListener('focus', e => { e.stopPropagation(); const r = node.getBoundingClientRect(); showTerm(r.left, r.bottom, name); });
+  node.addEventListener('blur', () => tip.hidden = true);
+  return node;
+}
+const span = (text, name) => term(el('span', null, text), name ?? text);
+function card(title, subtitle) {
+  const c = el('section', 'card'); c.append(el('h2', null, title));
+  if (subtitle) c.append(el('p', 'sub', subtitle));
+  return c;
+}
+function tableView(headers, rows, label = 'Show as table') {
+  const d = el('details'); d.append(el('summary', null, label));
+  const wrap = el('div', 'scroll'); const t = el('table', 'data');
+  const tr = el('tr'); headers.forEach(h => tr.append(el('th', null, h))); t.append(tr);
+  rows.forEach(r => { const row = el('tr'); r.forEach(v => row.append(el('td', typeof v === 'number' ? 'num' : null, typeof v === 'number' ? f2(v) : (v ?? '–')))); t.append(row); });
+  wrap.append(t); d.append(wrap); return d;
+}
+function axis(cols) {
+  const a = el('div', 'axis'); a.append(el('div'));
+  const t = el('div', 'ticks'); ['0', '0.25', '0.5', '0.75', '1'].forEach((s, i) => { const sp = el('span', null, s); sp.style.left = i * 25 + '%'; t.append(sp); });
+  a.append(t); for (let i = 0; i < cols; i++) a.append(el('div')); return a;
+}
+function statusChip(ok, text) {
+  const s = el('span', 'stat'); s.append(el('span', 'icon ' + (ok ? 'ok' : 'bad'), ok ? '✓' : '✕'), el('span', null, text)); return s;
+}
+function barRow(label, sublabel, value, threshold, tipFn, status) {
+  const r = el('div', 'brow hit');
+  const lab = el('div', 'lab'); lab.append(span(label)); if (sublabel) { lab.append(' '); lab.append(el('small', null, sublabel)); }
+  const tr = el('div', 'track'); const b = el('div', 'bar'); b.style.width = pct(value ?? 0); tr.append(b);
+  const t = el('div', 'thr'); t.style.left = pct(threshold); tr.append(t);
+  r.append(lab, tr, el('div', 'val', f2(value)));
+  if (status) r.append(status);
+  bindTip(r, tipFn); return r;
+}
+
+function scaleLegend() {
+  const s = el('div', 'scale'); s.append(term(el('b', null, 'Below threshold'), 'Colour scale'));
+  [-3, -2, -1, 1, 2, 3].forEach(l => s.append(el('i', 'lv' + l)));
+  s.append(el('b', null, 'At or above threshold')); return s;
+}
+
+// ---------- header + tabs ----------
+const head = el('header');
+const ht = el('div'); ht.append(el('h1', null, P.title));
+ht.append(el('p', 'sub', `${P.subtitle} · hover a dotted-underlined word for its definition and formula, or open the Metric guide tab`));
+const tb = el('button', 'theme', 'Toggle dark / light');
+tb.addEventListener('click', () => {
+  const root = document.documentElement;
+  const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  root.dataset.theme = dark ? 'light' : 'dark';
+});
+head.append(ht, tb); app.append(head);
+
+const tabs = P.runs.map(r => ({ id: r.key, label: r.label, render: root => renderRun(r.data, root) }));
+if (P.comparison) tabs.push({ id: 'comparison', label: 'Comparison', render: root => renderComparison(P.comparison, root) });
+tabs.push({ id: 'guide', label: 'Metric guide', render: renderGuide });
+const bar = el('div', 'tabs'); bar.setAttribute('role', 'tablist'); app.append(bar);
+tabs.forEach((t, i) => {
+  t.button = el('button', 'tab', t.label); t.button.id = 'tab-' + t.id;
+  t.button.setAttribute('role', 'tab'); t.button.setAttribute('aria-controls', 'panel-' + t.id);
+  t.button.addEventListener('click', () => select(t.id));
+  t.button.addEventListener('keydown', e => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!step) return;
+    const next = tabs[(i + step + tabs.length) % tabs.length]; select(next.id); next.button.focus();
+  });
+  bar.append(t.button);
+  t.panel = el('div', 'panel'); t.panel.id = 'panel-' + t.id; t.panel.hidden = true;
+  t.panel.setAttribute('role', 'tabpanel'); t.panel.setAttribute('aria-labelledby', t.button.id);
+  app.append(t.panel);
+});
+function select(id) {
+  const chosen = tabs.find(t => t.id === id) || tabs[0];
+  tabs.forEach(t => {
+    const on = t === chosen;
+    t.button.setAttribute('aria-selected', on); t.button.tabIndex = on ? 0 : -1; t.panel.hidden = !on;
+    if (on && !t.done) { t.render(t.panel); t.done = true; }  // render on first view
+  });
+  history.replaceState(null, '', '#' + chosen.id);
+  tip.hidden = true;
+}
+
+// ---------- one setup ----------
+function renderRun(D, root) {
+const m = D.meta;
+const sub = el('p', 'sub'); sub.append(span(m.setup), ` · RAG model ${m.chat_model} · judge ${m.judge} · top-k ${m.k} · ${m.questions} questions, each scored once · ${m.file}`);
+root.append(sub);
+
+// ---------- KPI row ----------
+const kp = el('div', 'kpis');
+D.kpis.forEach(k => {
+  const t = el('div', 'kpi'); const lab = el('div', 'label'); lab.append(span(k.label, k.term));
+  t.append(lab, el('div', 'value', k.text ?? f2(k.value)));
+  if (k.delta != null) t.append(el('div', 'delta' + (k.delta > 0 ? ' up' : ''), `${k.delta > 0 ? '▲' : k.delta < 0 ? '▼' : '■'} ${sign(k.delta)} ${k.vs}`));
+  kp.append(t);
+});
+root.append(kp);
+
+// ---------- findings ----------
+if (D.findings.length || D.diagnosis.length) {
+  const c = card('Key findings', D.findings.length ? 'Written analysis of this run, then the automatic diagnosis rules.' : 'Automatic diagnosis rules.');
+  const ul = el('ul', 'notes'); (D.findings.length ? D.findings : D.diagnosis).forEach(f => ul.append(el('li', null, f)));
+  c.append(ul);
+  if (D.findings.length) c.append(tableView(['Automatic diagnosis'], D.diagnosis.map(d => [d]), 'Show automatic diagnosis'));
+  root.append(c);
+}
+
+// ---------- scorecard ----------
+{
+  const c = card('Metric scorecard', 'Average over all questions. Bar = score, black tick = threshold. Hallucination, Bias and Toxicity are violation rates: lower is better.');
+  c.append(axis(2));
+  let comp = null;
+  D.metrics.forEach(x => {
+    if (x.component !== comp) {
+      comp = x.component; const h = el('div', 'comp'); h.append(span(comp));
+      const why = D.components[comp]; if (why && why.verdict) { h.append(' '); h.append(el('span', 'muted', '— ' + why.verdict)); }
+      c.append(h);
+    }
+    const br = barRow(x.metric, x.lower ? '(lower is better)' : null, x.avg, x.threshold,
+      () => [f2(x.avg), `${x.component} · ${x.metric}`, `threshold ${x.lower ? '≤' : '≥'} ${x.threshold} · ${x.passed}/${x.scored} questions pass`],
+      statusChip(x.pass, `${x.pass ? 'PASS' : 'FAIL'} · ${x.passed}/${x.scored}`));
+    c.append(br);
+  });
+  c.append(tableView(['Component', 'Metric', 'Average', 'Threshold', 'Result', 'Questions passed'],
+    D.metrics.map(x => [x.component, x.metric, x.avg, (x.lower ? '≤ ' : '≥ ') + x.threshold, x.pass ? 'PASS' : 'FAIL', `${x.passed}/${x.scored}`])));
+  root.append(c);
+}
+
+// ---------- with vs without graph + retrieval components ----------
+const row = el('div', 'row2'); root.append(row);
+if (m.has_graph) {
+  const c = card('Does the Neo4j graph help the answers?', 'Same questions answered from search hits only vs. search + graph.');
+  term(c.firstChild, 'Change from graph');
+  const lg = el('div', 'legend');
+  const a = el('span'); a.append(el('span', 'dot pt before'), 'Without graph');
+  const b = el('span'); b.append(el('span', 'dot pt after'), 'With graph');
+  [a, b].forEach(s => s.firstChild.style.background = s === a ? 'var(--seq-light)' : 'var(--seq-dark)');
+  lg.append(a, b); c.append(lg);
+  const hd = el('div', 'dbh'); const hc = el('div'), hf = el('div'); hc.append(span('Correctness')); hf.append(span('Faithfulness'));
+  hd.append(el('div'), hc, hf); c.append(hd);
+  const track = (pair, name, group) => {
+    const t = el('div', 'dbt'); const [x0, x1] = pair;
+    if (x0 == null || x1 == null) { t.append(el('span', 'dl', 'n/a')); return t; }
+    const ln = el('div', 'link'); ln.style.left = pct(Math.min(x0, x1)); ln.style.width = (Math.abs(x1 - x0) * 100) + '%'; t.append(ln);
+    [[x0, 'before', 'without graph'], [x1, 'after', 'with graph']].forEach(([v, cls, lab]) => {
+      const p = el('div', 'pt ' + cls); p.style.left = pct(v); bindTip(p, () => [f2(v), `${name} ${lab}`, group]); t.append(p);
+    });
+    const d = el('span', 'dl', sign(x1 - x0)); const right = Math.max(x0, x1);
+    if (right > 0.8) { d.style.right = (100 - Math.min(x0, x1) * 100 + 3) + '%'; } else { d.style.left = `calc(${pct(right)} + 12px)`; }
+    t.append(d); return t;
+  };
+  D.compare.forEach(g => {
+    const r = el('div', 'db'); const lab = el('div', 'lab', g.group); lab.append(' '); lab.append(el('small', null, `(${g.n})`));
+    r.append(lab, track(g.correctness, 'Correctness', g.group), track(g.faithfulness, 'Faithfulness', g.group)); c.append(r);
+  });
+  c.append(tableView(['Questions', 'Correctness without graph', 'Correctness with graph', 'Faithfulness without graph', 'Faithfulness with graph'],
+    D.compare.map(g => [g.group, g.correctness[0], g.correctness[1], g.faithfulness[0], g.faithfulness[1]])));
+  row.append(c);
+}
+{
+  const c = card(m.has_graph ? 'Retrieval components compared' : 'Chunk search scores', 'Each retrieval part scored on its own. Black tick = threshold.');
+  const sm = el('div', 'sm');
+  D.retrieval.forEach(p => {
+    const box = el('div'); const h3 = el('h3'); h3.append(span(p.metric)); box.append(h3, axis(1));
+    p.bars.forEach(b => box.append(barRow(b.component, null, b.value, p.threshold,
+      () => [f2(b.value), `${b.component} · ${p.metric}`, `threshold ≥ ${p.threshold}`])));
+    sm.append(box);
+  });
+  c.append(sm);
+  c.append(tableView(['Metric', 'Component', 'Average'], D.retrieval.flatMap(p => p.bars.map(b => [p.metric, b.component, b.value]))));
+  row.append(c);
+}
+
+// ---------- by question type ----------
+{
+  const c = card('Scores by question type', 'Average per type. Colour shows distance from the threshold: red = below, blue = at or above (darker = further).');
+  term(c.firstChild, 'Question types');
+  c.append(scaleLegend());
+  const wrap = el('div', 'hmwrap'); const t = el('table', 'hm bt');
+  const hr = el('tr'); hr.append(el('th')); D.by_type.columns.forEach((h, i) => hr.append(term(el('th', null, h), D.by_type.metrics[i]))); t.append(hr);
+  D.by_type.rows.forEach(r => {
+    const tr = el('tr'); const th = el('th', 'rl', r.type); th.append(el('span', 'muted', ` (${r.n})`)); tr.append(th);
+    r.cells.forEach((x, i) => {
+      const td = el('td', x.v == null ? 'na' : 'lv' + x.l, x.v == null ? '–' : f2(x.v));
+      if (x.v != null) bindTip(td, () => [f2(x.v), `${r.type} · ${D.by_type.columns[i]}`, D.by_type.metrics[i] === 'Hallucination' ? 'lower is better' : null]);
+      tr.append(td);
+    });
+    t.append(tr);
+  });
+  wrap.append(t); c.append(wrap);
+  c.append(tableView(['Type', ...D.by_type.columns], D.by_type.rows.map(r => [r.type, ...r.cells.map(x => x.v)])));
+  root.append(c);
+}
+
+// ---------- every question x every metric ----------
+{
+  const H = D.heatmap;
+  const c = card('Every question × every metric', 'Hover, focus (arrow keys) or click a cell to read the judge’s reason. “–” = not scored for that question type.');
+  c.append(scaleLegend());
+  const wrap = el('div', 'hmwrap'); const t = el('table', 'hm big');
+  const tr0 = el('tr'); tr0.append(el('th'));
+  let i = 0; while (i < H.questions.length) { let j = i; while (j < H.questions.length && H.questions[j].type === H.questions[i].type) j++; const th = el('th', null, H.questions[i].type); th.colSpan = j - i; tr0.append(th); i = j; }
+  const tr1 = el('tr'); tr1.append(el('th')); H.questions.forEach(q => tr1.append(el('th', null, q.id)));
+  t.append(tr0, tr1);
+  const detail = el('div', 'detail'); detail.append(el('div', 'muted', 'Select a cell to see the question, score and reason here.'));
+  let pinned = null; const grid = [];
+  const show = (ri, qi) => {
+    const r = H.rows[ri], q = H.questions[qi], x = H.cells[ri][qi];
+    const dq = el('div', 'dq', `${q.id} · ${q.type} — ${q.q}`);
+    const ok = x && !x.err && (r.lower ? x.v <= r.threshold : x.v >= r.threshold);
+    const ds = el('div', 'ds'); ds.append(el('strong', null, x ? (x.err ? 'ERROR' : f2(x.v)) : 'not scored'), ` ${r.component} · ${r.metric} (threshold ${r.lower ? '≤' : '≥'} ${r.threshold})`);
+    if (x && !x.err) { ds.append(' '); ds.append(statusChip(ok, ok ? 'PASS' : 'FAIL')); }
+    detail.replaceChildren(dq, ds, el('div', 'dr', x ? x.r : 'This metric does not apply to this question type.'));
+  };
+  H.rows.forEach((r, ri) => {
+    if (ri === 0 || H.rows[ri - 1].component !== r.component) { const g = el('tr'); const th = el('th', 'grp'); th.append(span(r.component)); th.colSpan = H.questions.length + 1; g.append(th); t.append(g); }
+    const tr = el('tr'); const th = el('th', 'rl'); th.append(span(r.metric)); if (r.lower) th.append(' ↓'); tr.append(th);
+    grid[ri] = [];
+    H.cells[ri].forEach((x, qi) => {
+      const td = el('td', x == null ? 'na' : x.err ? 'lv-3' : 'lv' + x.l, x == null ? '–' : '');
+      td.tabIndex = ri === 0 && qi === 0 ? 0 : -1;
+      const q = H.questions[qi];
+      td.addEventListener('pointermove', e => { if (pinned == null) show(ri, qi); showTip(e.clientX, e.clientY, x == null ? 'not scored' : x.err ? 'ERROR' : f2(x.v), `${q.id} · ${r.component} · ${r.metric}`, 'click to pin the reason below'); });
+      td.addEventListener('pointerleave', () => tip.hidden = true);
+      td.addEventListener('click', () => { pinned = [ri, qi]; show(ri, qi); });
+      td.addEventListener('focus', () => { show(ri, qi); });
+      td.addEventListener('keydown', e => {
+        const mv = { ArrowRight: [0, 1], ArrowLeft: [0, -1], ArrowDown: [1, 0], ArrowUp: [-1, 0] }[e.key]; if (!mv) return;
+        e.preventDefault(); const nr = Math.max(0, Math.min(H.rows.length - 1, ri + mv[0])), nq = Math.max(0, Math.min(H.questions.length - 1, qi + mv[1]));
+        td.tabIndex = -1; grid[nr][nq].tabIndex = 0; grid[nr][nq].focus();
+      });
+      grid[ri][qi] = td; tr.append(td);
+    });
+    t.append(tr);
+  });
+  wrap.append(t); c.append(wrap, detail);
+  c.append(tableView(['Question', 'Component', 'Metric', 'Score', 'Reason'],
+    H.rows.flatMap((r, ri) => H.cells[ri].map((x, qi) => x ? [H.questions[qi].id, r.component, r.metric, x.err ? 'ERROR' : x.v, x.r] : null).filter(Boolean)),
+    'Show every score and reason as a table'));
+  root.append(c);
+}
+
+// ---------- latency + graph health ----------
+const row3 = el('div', 'row2'); root.append(row3);
+{
+  const c = card('Latency per question', m.has_graph
+    ? 'Seconds, stacked: search, graph expansion, answer generation. Graph time is approximate (full retrieve minus a search-only call).'
+    : 'Seconds, stacked: search, answer generation.');
+  term(c.firstChild, 'Latency');
+  const series = [['search', 'Search', 'var(--s1)'], ['graph', 'Graph expansion', 'var(--s2)'], ['generation', 'Generation', 'var(--s3)']]
+    .filter(([k]) => D.latency.some(r => r[k] != null));
+  const lg = el('div', 'legend');
+  series.forEach(([k, name, col]) => {
+    const avg = D.latency.reduce((a, r) => a + (r[k] || 0), 0) / Math.max(1, D.latency.length);
+    const s = el('span'); const sw = el('span', 'sw'); sw.style.background = col; s.append(sw, `${name} (avg ${avg.toFixed(2)} s)`); lg.append(s);
+  });
+  c.append(lg);
+  const max = Math.max(...D.latency.map(r => series.reduce((a, [k]) => a + (r[k] || 0), 0)));
+  D.latency.forEach(r => {
+    const total = series.reduce((a, [k]) => a + (r[k] || 0), 0);
+    const line = el('div', 'lat'); const lab = el('div', null, r.id); lab.append(el('span', 'muted', ' ' + r.type));
+    const st = el('div', 'stack'); st.style.width = (total / max * 100) + '%';
+    series.forEach(([k, name, col]) => {
+      if (!r[k]) return; const seg = el('div'); seg.style.flex = r[k] + ' 0 0'; seg.style.background = col;
+      bindTip(seg, () => [r[k].toFixed(2) + ' s', `${r.id} · ${name}`, `total ${total.toFixed(2)} s`]); st.append(seg);
+    });
+    line.append(lab, st, el('div', 'val', total.toFixed(1) + ' s')); c.append(line);
+  });
+  c.append(tableView(['Question', 'Type', ...series.map(([, name]) => name + ' (s)')], D.latency.map(r => [r.id, r.type, ...series.map(([k]) => r[k])])));
+  row3.append(c);
+}
+if (m.has_graph) {
+  const h = D.health; const c = card('Neo4j graph health', 'Structure of the knowledge graph (Cypher checks at the end of the run).');
+  term(c.firstChild, 'Graph health');
+  if (!h.counts) { c.append(el('p', 'muted', 'No graph health data in this run.')); }
+  else {
+    const k = h.counts; const tiles = el('div', 'tiles');
+    const tile = (label, value, note) => { const t = el('div', 'tile'); t.append(el('div', 'label', label), el('div', 'value', String(value))); if (note) t.append(el('div', 'note', note)); tiles.append(t); };
+    tile('Documents', k['documents']); tile('Chunks', k['chunks'], `${k['chunks without entities']} without entities`);
+    tile('Entities', k['entities'], `${k['isolated entities (no relation)']} with no relation (${Math.round(k['isolated entities (no relation)'] / k['entities'] * 100)}%)`);
+    tile('Entity relations', k['entity relations']);
+    tile('Relation types', k['relation types'], `${(k['entity relations'] / k['relation types']).toFixed(1)} relations per type — no fixed schema`);
+    tile('Entity types', k['entity types'], `${k['entity types ignoring case']} ignoring case`);
+    tile('Duplicate names', (h.duplicate_entity_names || []).length);
+    c.append(tiles);
+    const exp = h.expected_entities || {};
+    if (Object.keys(exp).length) {
+      c.append(el('h3', null, 'Entities from claims.csv found in the graph'));
+      Object.entries(exp).forEach(([kind, e]) => {
+        const mtr = el('div', 'meter hit'); const tr = el('div', 'mt'); const f = el('div', 'mf'); f.style.width = pct(e.found / e.expected); tr.append(f);
+        mtr.append(el('div', null, kind), tr, el('div', 'val', `${e.found}/${e.expected}`));
+        bindTip(mtr, () => [`${e.found}/${e.expected}`, `${kind} entities found`, e.missing.length ? 'missing: ' + e.missing.join(', ') : 'none missing']);
+        c.append(mtr);
+      });
+    }
+  }
+  row3.append(c);
+}
+
+// ---------- ranking ----------
+{
+  const c = card('Questions ranked, worst first', 'Average quality over all metrics (lower-is-better metrics flipped), with the weakest metric and the judge’s reason.');
+  const wrap = el('div', 'scroll'); const t = el('table', 'data');
+  const hr = el('tr'); ['#', 'Question', 'Type', 'Avg quality', 'Failed', 'Weakest metric', 'Score', 'Reason'].forEach(x => hr.append(term(el('th', null, x), x))); t.append(hr);
+  D.ranking.forEach((r, i) => {
+    const tr = el('tr'); const q = el('td'); q.append(el('strong', null, r.id + ' '), r.question);
+    tr.append(el('td', 'num', String(i + 1)), q, el('td', null, r.type), el('td', 'num', f2(r.quality)), el('td', 'num', `${r.failed}/${r.total}`),
+      el('td', null, r.weakest), el('td', 'num', f2(r.score)), el('td', null, r.reason));
+    t.append(tr);
+  });
+  wrap.append(t); c.append(wrap); root.append(c);
+}
+}
+
+// ---------- all setups side by side ----------
+function renderComparison(C, root) {
+  const runs = C.runs, col = i => `var(--s${i + 1})`;
+  const swatch = i => { const s = el('span', 'sw'); s.style.background = col(i); return s; };
+  const legend = () => { const lg = el('div', 'legend'); runs.forEach((r, i) => { const s = el('span'); s.append(swatch(i), r.label); lg.append(s); }); return lg; };
+  const sub = el('p', 'sub', 'Same questions and judge; each setup evaluated in its own run. ');
+  runs.forEach((r, i) => { sub.append(span(r.label), ` ${r.file}${i < runs.length - 1 ? ' · ' : ''}`); });
+  root.append(sub);
+
+  if (C.findings.length) {
+    const c = card('What the comparison shows', 'Generated from the scores. Each question is scored once by an LLM judge, so differences under about 0.05 are within noise.');
+    const ul = el('ul', 'notes'); C.findings.forEach(f => ul.append(el('li', null, f))); c.append(ul); root.append(c);
+  }
+
+  { // headline numbers
+    const c = card('Headline numbers', 'Best setup per row in bold. ↓ = lower is better.');
+    const wrap = el('div', 'hmwrap'); const t = el('table', 'data');
+    const hr = el('tr'); hr.append(el('th'));
+    runs.forEach((r, i) => { const th = el('th'); th.append(swatch(i), r.label); hr.append(th); }); t.append(hr);
+    C.kpis.forEach(k => {
+      const tr = el('tr'); const th = el('th'); th.append(span(k.label, k.term)); if (k.lower) th.append(' ↓'); tr.append(th);
+      k.values.forEach((v, i) => tr.append(el('td', 'num' + (i === k.best ? ' best' : ''),
+        k.texts ? k.texts[i] : v == null ? '–' : k.unit ? `${v.toFixed(1)} ${k.unit}` : f2(v))));
+      t.append(tr);
+    });
+    wrap.append(t); c.append(wrap); root.append(c);
+  }
+
+  { // every metric
+    const c = card('Every metric, setups side by side', 'One bar per setup, black tick = threshold. “–” = does not apply to that setup (Azure AI Search only has no graph parts).');
+    c.append(legend());
+    const ax = axis(2); ax.classList.add('cmprow'); c.append(ax);
+    let comp = null;
+    C.metrics.forEach(x => {
+      if (x.component !== comp) { comp = x.component; const h = el('div', 'comp'); h.append(span(comp)); c.append(h); }
+      const r = el('div', 'brow hit cmprow');
+      const lab = el('div', 'lab'); lab.append(span(x.metric)); if (x.lower) { lab.append(' '); lab.append(el('small', null, '(lower is better)')); }
+      const tr = el('div', 'track multi');
+      x.values.forEach((v, i) => { if (!v) return; const b = el('div', 'bar'); b.style.width = pct(v.v); b.style.top = (4 + i * 6) + 'px'; b.style.background = col(i); tr.append(b); });
+      const th = el('div', 'thr'); th.style.left = pct(x.threshold); tr.append(th);
+      r.append(lab, tr, el('div', 'val', x.values.map(v => v ? f2(v.v) : '–').join(' · ')), el('div', 'stat', x.best != null ? 'best: ' + runs[x.best].short : ''));
+      const detail = [`threshold ${x.lower ? '≤' : '≥'} ${x.threshold}`,
+        ...x.values.map((v, i) => v ? `${runs[i].short} ${v.passed}/${v.scored} questions pass${v.note ? ' (' + v.note + ')' : ''}` : null).filter(Boolean)];
+      bindTip(r, () => [x.values.map((v, i) => `${runs[i].short} ${v ? f2(v.v) : '–'}`).join(' · '), `${x.component} · ${x.metric}`, detail.join(' · ')]);
+      c.append(r);
+    });
+    c.append(tableView(['Component', 'Metric', 'Threshold', ...runs.map(r => r.label), 'Best'],
+      C.metrics.map(x => [x.component, x.metric, (x.lower ? '≤ ' : '≥ ') + x.threshold,
+        ...x.values.map(v => v ? `${f2(v.v)} (${v.passed}/${v.scored} pass)` : '–'), x.best != null ? runs[x.best].label : '–'])));
+    root.append(c);
+  }
+
+  // heat table: one row per item, one column per (metric, setup); cells = {v, l}
+  const heatTable = (columns, rows, rowHead, onRow) => {
+    const wrap = el('div', 'hmwrap'); const t = el('table', 'hm cmp');
+    const h1 = el('tr'), h2 = el('tr'); h1.append(el('th')); h2.append(el('th'));
+    columns.forEach(x => {
+      const th = el('th'); th.append(span(x.label, x.term)); th.colSpan = runs.length; h1.append(th);
+      runs.forEach((r, i) => { const s = el('th', 'sh'); s.append(swatch(i), r.abbr); h2.append(s); });
+    });
+    t.append(h1, h2);
+    rows.forEach(row => {
+      const tr = el('tr'); tr.append(rowHead(row));
+      row.cells.forEach((per, ci) => per.forEach((x, ri) => {
+        const td = el('td', (x.v == null ? 'na' : 'lv' + x.l) + (ri === 0 ? ' gs' : ''), x.v == null ? '–' : f2(x.v));
+        td.addEventListener('pointermove', e => showTip(e.clientX, e.clientY, x.v == null ? 'not scored' : f2(x.v),
+          `${columns[ci].label} · ${runs[ri].label}`, x.note || row.q || null));
+        td.addEventListener('pointerleave', () => tip.hidden = true);
+        tr.append(td);
+      }));
+      if (onRow) onRow(tr, row);
+      t.append(tr);
+    });
+    wrap.append(t); return wrap;
+  };
+
+  { // by question type
+    const B = C.by_type;
+    const c = card('Scores by question type, per setup', 'One column per setup under each metric. Colour = distance from the threshold.');
+    term(c.firstChild, 'Question types');
+    c.append(legend(), scaleLegend());
+    c.append(heatTable(B.columns, B.rows, row => { const th = el('th', 'rl', row.type); th.append(el('span', 'muted', ` (${row.n})`)); return th; }));
+    c.append(tableView(['Type', 'Metric', ...runs.map(r => r.label)],
+      B.rows.flatMap(row => B.columns.map((x, ci) => [row.type, x.label, ...row.cells[ci].map(v => v.v)]))));
+    root.append(c);
+  }
+
+  { // every question
+    const Q = C.questions;
+    const c = card('Every question, per setup', 'Click a row (or focus it and press Enter) to read each setup’s answer and the judge’s correctness reason.');
+    c.append(legend(), scaleLegend());
+    const detail = el('div', 'detail'); detail.append(el('div', 'muted', 'Select a question to compare the answers here.'));
+    const show = q => {
+      const ans = el('div', 'answers');
+      runs.forEach((r, i) => {
+        const d = el('div'); d.style.borderLeftColor = col(i); const corr = q.cells[0][i];
+        d.append(el('strong', null, r.label), el('div', 'ds', `Correctness ${f2(corr.v)}`), el('div', null, q.answers[i] ?? '–'));
+        if (q.reasons[i]) d.append(el('div', 'muted', 'Judge: ' + q.reasons[i]));
+        ans.append(d);
+      });
+      detail.replaceChildren(el('div', 'dq', `${q.id} · ${q.type} — ${q.q}`), el('div', null, 'Reference: ' + q.reference), ans);
+    };
+    c.append(heatTable(Q.columns, Q.rows, q => { const th = el('th', 'rl', q.id); th.append(el('span', 'muted', ' ' + q.type)); return th; },
+      (tr, q) => {
+        tr.classList.add('qr'); tr.tabIndex = 0;
+        tr.addEventListener('click', () => show(q));
+        tr.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show(q); } });
+      }), detail);
+    c.append(tableView(['Question', 'Type', 'Metric', ...runs.map(r => r.label)],
+      Q.rows.flatMap(q => Q.columns.map((x, ci) => [q.id, q.type, x.label, ...q.cells[ci].map(v => v.v)]))));
+    root.append(c);
+  }
+
+  const row = el('div', 'row2'); root.append(row);
+  { // latency
+    const c = card('Latency per setup', 'Average seconds per question (search + graph expansion + answer generation). Hover a bar for the split.');
+    term(c.firstChild, 'Latency');
+    const max = Math.max(0.001, ...C.latency.map(x => x.total ?? 0));
+    C.latency.forEach((x, i) => {
+      const line = el('div', 'lat'); const st = el('div', 'stack'); const b = el('div'); b.style.flex = '1 0 0'; b.style.background = col(i);
+      st.append(b); st.style.width = pct((x.total ?? 0) / max);
+      bindTip(st, () => [x.total == null ? 'n/a' : x.total.toFixed(2) + ' s', runs[i].label,
+        ['search', 'graph', 'generation'].filter(k => x[k] != null).map(k => `${k} ${x[k].toFixed(2)} s`).join(' · ')]);
+      line.append(el('div', null, runs[i].short), st, el('div', 'val', x.total == null ? 'n/a' : x.total.toFixed(1) + ' s'));
+      c.append(line);
+    });
+    c.append(tableView(['Setup', 'Search (s)', 'Graph (s)', 'Generation (s)', 'Total (s)'],
+      C.latency.map((x, i) => [runs[i].label, x.search, x.graph, x.generation, x.total])));
+    row.append(c);
+  }
+  if (C.health.rows.length) {
+    const c = card('Neo4j graph health per instance', 'The setups with a graph use different Neo4j instances, each built by its own ingest (entity extraction is an LLM call, so the graphs differ).');
+    term(c.firstChild, 'Graph health');
+    const t = el('table', 'data'); const hr = el('tr'); hr.append(el('th', null, 'Check'));
+    C.health.runs.forEach(i => { const th = el('th'); th.append(swatch(i), runs[i].label); hr.append(th); }); t.append(hr);
+    C.health.rows.forEach(r => { const tr = el('tr'); tr.append(el('td', null, r.check)); r.values.forEach(v => tr.append(el('td', 'num', v == null ? '–' : String(v)))); t.append(tr); });
+    c.append(t); row.append(c);
+  }
+}
+
+// ---------- definitions and formulas ----------
+function renderGuide(root) {
+  const intro = card('How to read these reports');
+  const ul = el('ul', 'notes');
+  ['Every setup answers the same questions from eval/dataset.json. An LLM judge (DeepEval) scores each part of the pipeline separately, so you can see where an answer goes wrong: finding the chunks, the graph, or writing the answer.',
+   'Scores run from 0 to 1. Higher is better, except Hallucination, Bias and Toxicity, which are violation rates (lower is better, marked ↓).',
+   'A metric passes when its average over the questions meets the threshold: ≥ 0.7 for most, ≤ 0.3 for Hallucination, ≤ 0.1 for Bias and Toxicity.',
+   'Retrieval metrics (Contextual Precision, Recall, Relevancy, Key facts) judge the retrieved text. Generation metrics (Faithfulness, Answer Relevancy, Hallucination, Correctness, Refusal) judge the answer.',
+   'Each question is scored once by an LLM judge, so averages can move a few points between runs; treat differences under about 0.05 as noise.',
+   'Dotted-underlined words on every tab show the definitions below when you hover or focus them.'].forEach(s => ul.append(el('li', null, s)));
+  intro.append(ul); root.append(intro);
+  [['Setup', 'The three setups'], ['Component', 'Components: which part of the pipeline is scored'], ['Metric', 'Metrics'],
+   ['How it is scored', 'Scoring and other terms']].forEach(([kind, title]) => {
+    const c = card(title); const grid = el('div', 'glgrid');
+    Object.entries(G).filter(([, g]) => g.kind === kind).forEach(([name, g]) => {
+      const d = el('div', 'gl'); d.append(el('h3', null, name), el('p', null, g.what));
+      if (g.formula) d.append(el('span', 'formula', g.formula));
+      if (g.how) d.append(el('p', 'muted', g.how));
+      grid.append(d);
+    });
+    c.append(grid); root.append(c);
+  });
+}
+
+select(location.hash.slice(1));
+})();
+</script>
+</body>
+</html>

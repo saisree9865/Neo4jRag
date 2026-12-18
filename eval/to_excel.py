@@ -12,7 +12,9 @@ import pandas as pd
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from .deepeval_eval import HERE, LOWER_IS_BETTER, THRESHOLDS, passed, print_diagnosis, print_neo4j
+from .deepeval_eval import HERE, LOWER_IS_BETTER, MODES, THRESHOLDS, passed, print_diagnosis, print_neo4j
+from .glossary import GLOSSARY
+
 
 GREEN, RED, GREY = (PatternFill("solid", fgColor=c) for c in ("C6EFCE", "FFC7CE", "EDEDED"))
 WRAP = Alignment(wrap_text=True, vertical="top")
@@ -191,12 +193,13 @@ def to_excel(path: Path) -> Path:
     component_summary = pd.DataFrame(component_rows)
 
     out = path.with_suffix(".xlsx")
+    has_graph = any(c.startswith("Graph") for c in order)
     with pd.ExcelWriter(out) as xl:
         pd.DataFrame({
-            "setting": ["RAG model", "judge", "top-k", "questions", "note"],
-            "value": [data["chat_model"], data["judge"], data["k"], len(rows),
+            "setting": ["setup", "RAG model", "judge", "top-k", "questions", "note"],
+            "value": [MODES[data.get("mode", "combined")], data["chat_model"], data["judge"], data["k"], len(rows),
                       "Hallucination, Bias and Toxicity are shown as violation rates (lower is better). "
-                      "Their reasons quote DeepEval's own score, where 1 = clean."],
+                      "Their reasons quote DeepEval's own score, where 1 = clean. Definitions: Glossary sheet."],
         }).to_excel(xl, sheet_name="Run", index=False)
         if findings is not None:
             findings.to_excel(xl, sheet_name="Findings", index=False)
@@ -204,13 +207,15 @@ def to_excel(path: Path) -> Path:
         summary.to_excel(xl, sheet_name="Summary", index=False)
         diagnosis.to_excel(xl, sheet_name="Diagnosis", index=False)
         ranking.to_excel(xl, sheet_name="Question ranking", index=False)
-        neo4j.to_excel(xl, sheet_name="Neo4j")
+        if has_graph:
+            neo4j.to_excel(xl, sheet_name="Neo4j")
         if health:
             health_table(health).to_excel(xl, sheet_name="Graph health", index=False)
         by_type.to_excel(xl, sheet_name="By type")
         scores[["id", "type", "question", "component", "metric", "score", "threshold", "result", "reason", "error"]] \
             .to_excel(xl, sheet_name="All scores", index=False)
         questions.to_excel(xl, sheet_name="Questions", index=False)
+        glossary_table().to_excel(xl, sheet_name="Glossary", index=False)
         for ws in xl.book.worksheets:  # readable column widths, header row frozen
             ws.freeze_panes = "A2"
             for col in ws.columns:
@@ -218,7 +223,7 @@ def to_excel(path: Path) -> Path:
                 ws.column_dimensions[col[0].column_letter].width = min(max(width, 8) + 2, 80)
         ws = xl.book.create_sheet("Scores by question", xl.book.sheetnames.index("Summary") + 1)
         write_by_question(ws, rows, list(avg.index))
-        for name in ("Findings", "Component summary", "Diagnosis", "Question ranking"):  # wrap long text
+        for name in ("Findings", "Component summary", "Diagnosis", "Question ranking", "Glossary"):  # wrap long text
             if name in xl.book.sheetnames:
                 for cells in xl.book[name].iter_rows(min_row=2):
                     for cell in cells:
@@ -227,10 +232,21 @@ def to_excel(path: Path) -> Path:
             xl.book["Findings"].column_dimensions["A"].width = 140
         for col, width in zip("ABCDE", (24, 60, 10, 40, 80)):
             xl.book["Component summary"].column_dimensions[col].width = width
+        size_glossary(xl.book["Glossary"])
     return out
+
+
+def glossary_table() -> pd.DataFrame:
+    return pd.DataFrame([{"name": k, "kind": v["kind"], "what it is": v["what"], "formula": v["formula"],
+                          "how it is measured here": v["how"]} for k, v in GLOSSARY.items()])
+
+
+def size_glossary(ws):
+    for col, width in zip("ABCDE", (32, 16, 70, 60, 60)):
+        ws.column_dimensions[col].width = width
 
 
 if __name__ == "__main__":
     src = Path(sys.argv[1]) if len(sys.argv) > 1 else max(
-        p for p in (HERE / "results").glob("deepeval_*.json") if not p.stem.endswith("_findings"))
+        p for p in (HERE / "results").glob("deepeval_*.json") if not p.stem.endswith(("_findings", "_cost")))
     print(f"Excel report: {to_excel(src)}")

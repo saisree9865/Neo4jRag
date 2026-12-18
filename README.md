@@ -39,9 +39,15 @@ Per-question results are saved in `eval/results/`.
 ### DeepEval (per component)
 ```powershell
 pip install -r requirements-eval.txt
-python -m eval.deepeval_eval --limit 3   # quick check
-python -m eval.deepeval_eval             # all questions
+python -m eval.deepeval_eval --limit 3     # quick check
+python -m eval.deepeval_eval               # all questions, Combined setup (Azure AI Search + Neo4j)
+python -m eval.deepeval_eval --mode all    # Neo4j only, Azure AI Search only and Combined, then a comparison
+python -m eval.compare                     # rebuild the comparison from the latest run of each setup
+python -m eval.cost                        # measure tokens per question for each setup, then rebuild the comparison
 ```
+Token cost: `eval.cost` runs only the answer pipeline (no judge) and records the tokens Azure OpenAI reports. The comparison then shows tokens per question and questions per 200,000 tokens; set `PRICE_CHAT_INPUT_PER_1M` and `PRICE_CHAT_OUTPUT_PER_1M` (USD per 1M tokens, and optionally `PRICE_EMBEDDING_PER_1M`, default 0.02) in `.env` to also get dollars.
+`--mode neo4j|search|combined` picks one setup. `--mode all` also writes `deepeval_<timestamp>_comparison.html` / `.xlsx`: one tab per setup, a Comparison tab (every metric side by side, by question type, per question with each setup's answer, latency, graph health) and a Metric guide tab with the definition and formula of every setup, component and metric (also shown when you hover a dotted-underlined word, and in the Glossary sheet). Definitions live in [eval/glossary.py](eval/glossary.py).
+
 Scores each part of the pipeline separately with [DeepEval](https://deepeval.com) and an Azure OpenAI judge from `.env`:
 
 | Component | What is scored | Metrics |
