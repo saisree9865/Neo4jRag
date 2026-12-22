@@ -115,3 +115,19 @@ All three stores held the same 7 documents / 42 chunks (v1's graph: 204 entities
 8. Only 21 questions (3 single-hop); each scored once with an LLM judge, so scores can move a few points between runs.
 9. Possible fix for aggregation (needs a change in `graphrag/`): answer totals/counts with Cypher over the graph
    instead of retrieved text.
+
+## Update 21 Dec 2026: judge and shared graph
+
+- **Judge is now Claude Sonnet 5.5** (`DEEPEVAL_JUDGE_DEPLOYMENT=claude-sonnet-5-5`), deployed in the same Azure
+  resource. `eval/judge.py` calls deployments whose name starts with `claude` through the Anthropic Messages API at
+  `<AZURE_OPENAI_ENDPOINT>/anthropic` with the same key (needs `anthropic`, now in `requirements-eval.txt`). Other
+  names still use Azure OpenAI, so switching back to gpt-4o is a `.env` change. Sonnet scores GEval in steps of 0.1 and
+  is stricter on retrieval than gpt-4o, so scores from the two judges are not comparable.
+- **The graphrag Neo4j instance now holds a copy of the v1 graph** (Entity nodes, entity relations and Chunk-MENTIONS
+  links; documents, chunks and indexes untouched), so Neo4j only and Combined use the same graph and differ only in how
+  they find the first chunks. The v1 graph was chosen because it had a "Denied" status node, no isolated entities and
+  the larger measured answer gain. Combined results before 21 Dec used the old graphrag graph.
+- **Results of the re-run** (all 3 setups, Sonnet judge, shared graph): `eval/results/deepeval_20261221_*`.
+  Correctness Neo4j only 0.58, Azure AI Search only 0.57, Combined 0.59; multi-hop 0.85 / 0.72 / 0.83.
+- **`eval/trace.py`** traces one question through the Neo4j only setup step by step (`python -m eval.trace --id q19`),
+  and **`eval/METRICS.md`** lists every metric and term, generated from `eval/glossary.py`.
