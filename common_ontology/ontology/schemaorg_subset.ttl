@@ -1,0 +1,258 @@
+# Common ontology: a subset of schema.org used for knowledge-graph extraction.
+#
+# Every class, property, superclass and expected type below was checked on the schema.org pages
+# (development version V30.1) on 2026-12-23. schema.org states expected types with
+# schema:domainIncludes / schema:rangeIncludes (not rdfs:domain / rdfs:range), so this file does the same:
+# they describe the vocabulary, and shapes.ttl (SHACL) enforces them.
+#
+# Kept to the parts of schema.org that a general business corpus needs, with no claims-specific terms.
+# skos:scopeNote holds our usage notes for the extractor; rdfs:comment paraphrases the schema.org definition.
+
+@prefix schema: <https://schema.org/> .
+@prefix rdf:    <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:   <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl:    <http://www.w3.org/2002/07/owl#> .
+@prefix xsd:    <http://www.w3.org/2001/XMLSchema#> .
+@prefix skos:   <http://www.w3.org/2004/02/skos/core#> .
+@prefix dct:    <http://purl.org/dc/terms/> .
+
+<https://winwire.com/ontology/common-schemaorg> a owl:Ontology ;
+    rdfs:label "Common ontology (schema.org subset)" ;
+    dct:source <https://schema.org/> ;
+    owl:versionInfo "1.0 (schema.org V30.1)" .
+
+# ---------------------------------------------------------------- classes
+
+schema:Thing a owl:Class ;
+    rdfs:comment "The most generic type of item." .
+
+schema:Person a owl:Class ; rdfs:subClassOf schema:Thing ;
+    rdfs:comment "A person (alive, dead, undead, or fictional)." ;
+    skos:scopeNote "Use for any named individual, including doctors and staff (put the role in jobTitle)." .
+
+schema:Patient a owl:Class ; rdfs:subClassOf schema:Person ;
+    rdfs:comment "A patient is any person recipient of health care services." ;
+    skos:scopeNote "Use for a person who receives care." .
+
+schema:Organization a owl:Class ; rdfs:subClassOf schema:Thing ;
+    rdfs:comment "An organization such as a school, NGO, corporation, club, etc." ;
+    skos:scopeNote "Use for companies, insurers and departments; a department is an Organization linked to its parent with parentOrganization." .
+
+schema:MedicalOrganization a owl:Class ; rdfs:subClassOf schema:Organization ;
+    rdfs:comment "A medical organization (physical or not), such as hospital, institution or clinic." .
+
+schema:Hospital a owl:Class ; rdfs:subClassOf schema:MedicalOrganization ;
+    rdfs:comment "A hospital." .
+
+schema:Intangible a owl:Class ; rdfs:subClassOf schema:Thing ;
+    rdfs:comment "A utility class for intangible things such as quantities, structured values, etc." .
+
+schema:StructuredValue a owl:Class ; rdfs:subClassOf schema:Intangible ;
+    rdfs:comment "Structured values are used when the value of a property has a more complex structure than simply being a textual value or a reference to another thing." .
+
+schema:MonetaryAmount a owl:Class ; rdfs:subClassOf schema:StructuredValue ;
+    rdfs:comment "A monetary value or range." ;
+    skos:scopeNote "Use for an amount of money, with value (a number) and currency (e.g. USD)." .
+
+schema:Invoice a owl:Class ; rdfs:subClassOf schema:Intangible ;
+    rdfs:comment "A statement of the money due for goods or services; a bill." ;
+    skos:scopeNote "Use for any bill. Put its reference number in identifier and the billed amount in totalPaymentDue." .
+
+schema:HealthInsurancePlan a owl:Class ; rdfs:subClassOf schema:Intangible ;
+    rdfs:comment "A US-style health insurance plan, including PPOs, EPOs, and HMOs." ;
+    skos:scopeNote "The insurer is linked to its plan with owns. Name a plan '<insurer name> <plan type>' (e.g. 'Acme Mutual PPO'), never only the plan type; do not create a plan for the insurer itself." .
+
+schema:Offer a owl:Class ; rdfs:subClassOf schema:Intangible ;
+    rdfs:comment "An offer to transfer some rights to an item or to provide a service, for example a price list entry." ;
+    skos:scopeNote "Use for a listed price of a product or service." .
+
+schema:DefinedTerm a owl:Class ; rdfs:subClassOf schema:Intangible ;
+    rdfs:comment "A word, name, acronym, phrase, etc. with a formal definition." ;
+    skos:scopeNote "Use for glossary terms and for named reasons or categories that have no better type." .
+
+schema:MedicalEntity a owl:Class ; rdfs:subClassOf schema:Thing ;
+    rdfs:comment "The most generic type of entity related to health and the practice of medicine." .
+
+schema:MedicalProcedure a owl:Class ; rdfs:subClassOf schema:MedicalEntity ;
+    rdfs:comment "A process of care used in either a diagnostic, therapeutic, preventive or palliative capacity." .
+
+schema:MedicalCondition a owl:Class ; rdfs:subClassOf schema:MedicalEntity ;
+    rdfs:comment "Any condition of the human body that affects the normal functioning of a person, whether physically or mentally." ;
+    skos:scopeNote "Use for diagnoses, diseases and symptoms." .
+
+schema:MedicalIntangible a owl:Class ; rdfs:subClassOf schema:MedicalEntity ;
+    rdfs:comment "A utility class that serves as the umbrella for a number of 'intangible' things in the medical space." .
+
+schema:MedicalCode a owl:Class ; rdfs:subClassOf schema:MedicalIntangible , schema:DefinedTerm ;
+    rdfs:comment "A code for a medical entity." ;
+    skos:scopeNote "Use for codes such as ICD-10 or procedure codes: codeValue holds the code, codingSystem the system." .
+
+schema:Action a owl:Class ; rdfs:subClassOf schema:Thing ;
+    rdfs:comment "An action performed by a direct agent and indirect participants upon a direct object." .
+
+schema:TradeAction a owl:Class ; rdfs:subClassOf schema:Action ;
+    rdfs:comment "The act of participating in an exchange of goods and services for monetary compensation." .
+
+schema:PayAction a owl:Class ; rdfs:subClassOf schema:TradeAction ;
+    rdfs:comment "An agent pays a price to a participant." ;
+    skos:scopeNote "Use for a payment, made or owed: agent pays price to recipient for object (e.g. an Invoice). agent and object are required: when the text only says 'the payer' or 'the insurer', the agent is the organization the invoice is billed to. actionStatus says whether it happened (CompletedActionStatus), is owed (PotentialActionStatus) or was refused (FailedActionStatus, with the reason in error and no price unless money was actually paid)." .
+
+# enumerations (their members are used as values, not as entities)
+
+schema:Enumeration a owl:Class ; rdfs:subClassOf schema:Intangible .
+schema:StatusEnumeration a owl:Class ; rdfs:subClassOf schema:Enumeration .
+schema:PaymentStatusType a owl:Class ; rdfs:subClassOf schema:StatusEnumeration ;
+    rdfs:comment "A specific payment status." .
+schema:ActionStatusType a owl:Class ; rdfs:subClassOf schema:StatusEnumeration ;
+    rdfs:comment "The status of an Action." .
+schema:MedicalEnumeration a owl:Class ; rdfs:subClassOf schema:Enumeration .
+schema:MedicalSpecialty a owl:Class ; rdfs:subClassOf schema:MedicalEnumeration ;
+    rdfs:comment "Any specific branch of medical science or practice." .
+
+schema:PaymentAutomaticallyApplied a schema:PaymentStatusType .
+schema:PaymentComplete a schema:PaymentStatusType .
+schema:PaymentDeclined a schema:PaymentStatusType .
+schema:PaymentDue a schema:PaymentStatusType .
+schema:PaymentPastDue a schema:PaymentStatusType .
+
+schema:ActiveActionStatus a schema:ActionStatusType .
+schema:CompletedActionStatus a schema:ActionStatusType .
+schema:FailedActionStatus a schema:ActionStatusType .
+schema:PotentialActionStatus a schema:ActionStatusType .
+
+schema:Anesthesia a schema:MedicalSpecialty .        schema:Cardiovascular a schema:MedicalSpecialty .
+schema:Dermatology a schema:MedicalSpecialty .       schema:Emergency a schema:MedicalSpecialty .
+schema:Endocrine a schema:MedicalSpecialty .         schema:Gastroenterologic a schema:MedicalSpecialty .
+schema:Geriatric a schema:MedicalSpecialty .         schema:Gynecologic a schema:MedicalSpecialty .
+schema:Hematologic a schema:MedicalSpecialty .       schema:Infectious a schema:MedicalSpecialty .
+schema:LaboratoryScience a schema:MedicalSpecialty . schema:Musculoskeletal a schema:MedicalSpecialty .
+schema:Neurologic a schema:MedicalSpecialty .        schema:Obstetric a schema:MedicalSpecialty .
+schema:Oncologic a schema:MedicalSpecialty .         schema:Ophthalmology a schema:MedicalSpecialty .
+schema:Pathology a schema:MedicalSpecialty .         schema:Pediatric a schema:MedicalSpecialty .
+schema:PrimaryCare a schema:MedicalSpecialty .       schema:Psychiatric a schema:MedicalSpecialty .
+schema:Pulmonary a schema:MedicalSpecialty .         schema:Radiography a schema:MedicalSpecialty .
+schema:Renal a schema:MedicalSpecialty .             schema:Surgical a schema:MedicalSpecialty .
+schema:Urologic a schema:MedicalSpecialty .
+
+# ---------------------------------------------------------------- relationships (object properties)
+
+schema:worksFor a owl:ObjectProperty ;
+    schema:domainIncludes schema:Person ; schema:rangeIncludes schema:Organization ;
+    rdfs:comment "Organizations that the person works for." .
+
+schema:parentOrganization a owl:ObjectProperty ;
+    schema:domainIncludes schema:Organization ; schema:rangeIncludes schema:Organization ;
+    rdfs:comment "The larger organization that this organization is a subOrganization of, if any." ;
+    skos:scopeNote "Link a department to its hospital or company." .
+
+schema:owns a owl:ObjectProperty ;
+    schema:domainIncludes schema:Organization , schema:Person ; schema:rangeIncludes schema:Thing ;
+    rdfs:comment "Products owned by the organization or person." ;
+    skos:scopeNote "Link an insurer to the HealthInsurancePlan it offers." .
+
+schema:customer a owl:ObjectProperty ;
+    schema:domainIncludes schema:Invoice ; schema:rangeIncludes schema:Organization , schema:Person ;
+    rdfs:comment "Party placing the order or paying the invoice." ;
+    skos:scopeNote "Every party responsible for paying the invoice: the organization it is billed to and the person the goods or services were for, even if that person owes nothing." .
+
+schema:provider a owl:ObjectProperty ;
+    schema:domainIncludes schema:Invoice ; schema:rangeIncludes schema:Organization , schema:Person ;
+    rdfs:comment "The service provider, service operator, or service performer." ;
+    skos:scopeNote "Who performed or delivered what is billed: link both the person and their organization or department when stated." .
+
+schema:category a owl:ObjectProperty ;
+    schema:domainIncludes schema:Invoice ; schema:rangeIncludes schema:Thing ;
+    rdfs:comment "A category for the item." ;
+    skos:scopeNote "What the invoice is for: link it to the MedicalProcedure (or service) and MedicalCondition it covers." .
+
+schema:totalPaymentDue a owl:ObjectProperty ;
+    schema:domainIncludes schema:Invoice ; schema:rangeIncludes schema:MonetaryAmount ;
+    rdfs:comment "The total amount due." ;
+    skos:scopeNote "The full billed amount of the invoice." .
+
+schema:diagnosis a owl:ObjectProperty ;
+    schema:domainIncludes schema:Patient ; schema:rangeIncludes schema:MedicalCondition ;
+    rdfs:comment "One or more alternative conditions considered in the differential diagnosis process as output of a diagnosis process." .
+
+schema:code a owl:ObjectProperty ;
+    schema:domainIncludes schema:MedicalEntity ; schema:rangeIncludes schema:MedicalCode ;
+    rdfs:comment "A medical code for the entity, taken from a controlled vocabulary or ontology such as ICD-9, DiseasesDB, MeSH, SNOMED-CT, RxNorm, etc." .
+
+schema:itemOffered a owl:ObjectProperty ;
+    schema:domainIncludes schema:Offer ; schema:rangeIncludes schema:Thing ;
+    rdfs:comment "An item being offered (or demanded)." ;
+    skos:scopeNote "schema.org lists Product, Service, Event and others and says other types can be used; here it may be a MedicalProcedure." .
+
+schema:offeredBy a owl:ObjectProperty ;
+    schema:domainIncludes schema:Offer ; schema:rangeIncludes schema:Organization , schema:Person ;
+    rdfs:comment "A pointer to the organization or person making the offer." .
+
+schema:agent a owl:ObjectProperty ;
+    schema:domainIncludes schema:Action ; schema:rangeIncludes schema:Organization , schema:Person ;
+    rdfs:comment "The direct performer or driver of the action." ;
+    skos:scopeNote "For a PayAction: who pays." .
+
+schema:object a owl:ObjectProperty ;
+    schema:domainIncludes schema:Action ; schema:rangeIncludes schema:Thing ;
+    rdfs:comment "The object upon which the action is carried out." ;
+    skos:scopeNote "For a PayAction: what is paid for, usually the Invoice." .
+
+schema:recipient a owl:ObjectProperty ;
+    schema:domainIncludes schema:PayAction ; schema:rangeIncludes schema:Organization , schema:Person ;
+    rdfs:comment "A sub property of participant. The participant who is at the receiving end of the action." .
+
+schema:error a owl:ObjectProperty ;
+    schema:domainIncludes schema:Action ; schema:rangeIncludes schema:Thing ;
+    rdfs:comment "For failed actions, more information on the cause of the failure." ;
+    skos:scopeNote "For a refused payment: link to a DefinedTerm naming the reason." .
+
+# ---------------------------------------------------------------- values (datatype properties; the last three take enumeration members)
+
+schema:identifier a owl:DatatypeProperty ;
+    schema:domainIncludes schema:Thing ; schema:rangeIncludes xsd:string ;
+    rdfs:comment "The identifier property represents any kind of identifier for any kind of Thing." ;
+    skos:scopeNote "Reference numbers and IDs, exactly as written." .
+
+schema:description a owl:DatatypeProperty ;
+    schema:domainIncludes schema:Thing ; schema:rangeIncludes xsd:string ;
+    rdfs:comment "A description of the item." .
+
+schema:jobTitle a owl:DatatypeProperty ;
+    schema:domainIncludes schema:Person ; schema:rangeIncludes xsd:string ;
+    rdfs:comment "The job title of the person (for example, Financial Manager)." .
+
+schema:value a owl:DatatypeProperty ;
+    schema:domainIncludes schema:MonetaryAmount ; schema:rangeIncludes xsd:decimal ;
+    rdfs:comment "The value of a MonetaryAmount; the recommended type is Number." .
+
+schema:currency a owl:DatatypeProperty ;
+    schema:domainIncludes schema:MonetaryAmount ; schema:rangeIncludes xsd:string ;
+    rdfs:comment "The currency in which the monetary amount is expressed (ISO 4217, e.g. USD)." .
+
+schema:price a owl:DatatypeProperty ;
+    schema:domainIncludes schema:Offer , schema:TradeAction ; schema:rangeIncludes xsd:decimal ;
+    rdfs:comment "The offer price of a product, or of a price component when attached to PriceSpecification and its subtypes." .
+
+schema:priceCurrency a owl:DatatypeProperty ;
+    schema:domainIncludes schema:Offer , schema:TradeAction ; schema:rangeIncludes xsd:string ;
+    rdfs:comment "The currency of the price (ISO 4217, e.g. USD)." .
+
+schema:paymentStatus a owl:ObjectProperty ;
+    schema:domainIncludes schema:Invoice ; schema:rangeIncludes schema:PaymentStatusType ;
+    rdfs:comment "The status of payment; whether the invoice has been paid or not." .
+
+schema:actionStatus a owl:ObjectProperty ;
+    schema:domainIncludes schema:Action ; schema:rangeIncludes schema:ActionStatusType ;
+    rdfs:comment "Indicates the current disposition of the Action." .
+
+schema:codeValue a owl:DatatypeProperty ;
+    schema:domainIncludes schema:MedicalCode ; schema:rangeIncludes xsd:string ;
+    rdfs:comment "A short textual code that uniquely identifies the value." .
+
+schema:codingSystem a owl:DatatypeProperty ;
+    schema:domainIncludes schema:MedicalCode ; schema:rangeIncludes xsd:string ;
+    rdfs:comment "The coding system, e.g. 'ICD-10'." .
+
+schema:medicalSpecialty a owl:ObjectProperty ;
+    schema:domainIncludes schema:MedicalOrganization ; schema:rangeIncludes schema:MedicalSpecialty ;
+    rdfs:comment "A medical specialty of the provider." .

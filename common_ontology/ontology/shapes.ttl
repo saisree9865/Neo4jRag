@@ -1,0 +1,129 @@
+# SHACL shapes for the common (schema.org) ontology.
+#
+# schema.org's domainIncludes / rangeIncludes only describe the vocabulary. These shapes turn them into
+# checks that reject extracted facts before anything is written to Neo4j:
+#   - a relationship may only start from / point to the types schema.org expects
+#   - numbers must be numbers, status values must be members of their enumeration
+#   - single-valued fields may appear at most once
+# sh:class is satisfied by subclasses (rdfs:subClassOf from schemaorg_subset.ttl is loaded with the data),
+# so a Patient is accepted wherever a Person is expected.
+
+@prefix schema: <https://schema.org/> .
+@prefix sh:     <http://www.w3.org/ns/shacl#> .
+@prefix xsd:    <http://www.w3.org/2001/XMLSchema#> .
+@prefix ex:     <https://winwire.com/ontology/common-schemaorg/shapes#> .
+
+# ---------------------------------------------------------------- every extracted entity
+
+# (targets use subjectsOf, not targetClass schema:Thing, so the enumeration members in the ontology are not checked)
+ex:NameShape a sh:NodeShape ;
+    sh:targetSubjectsOf schema:name ;
+    sh:property [ sh:path schema:name ; sh:datatype xsd:string ; sh:minLength 1 ; sh:maxCount 1 ;
+                  sh:message "Every entity needs one non-empty name." ] .
+
+ex:IdentifierShape a sh:NodeShape ;
+    sh:targetSubjectsOf schema:identifier ;
+    sh:property [ sh:path schema:identifier ; sh:datatype xsd:string ; sh:minLength 1 ] .
+
+# ---------------------------------------------------------------- relationships: allowed source (domain) and target (range)
+
+ex:WorksForShape a sh:NodeShape ;
+    sh:targetSubjectsOf schema:worksFor ; sh:class schema:Person ;
+    sh:property [ sh:path schema:worksFor ; sh:class schema:Organization ] .
+
+ex:ParentOrganizationShape a sh:NodeShape ;
+    sh:targetSubjectsOf schema:parentOrganization ; sh:class schema:Organization ;
+    sh:property [ sh:path schema:parentOrganization ; sh:class schema:Organization ; sh:maxCount 1 ] .
+
+ex:OwnsShape a sh:NodeShape ;
+    sh:targetSubjectsOf schema:owns ;
+    sh:or ( [ sh:class schema:Organization ] [ sh:class schema:Person ] ) .
+
+ex:InvoiceShape a sh:NodeShape ;
+    sh:targetClass schema:Invoice ;
+    sh:property [ sh:path schema:customer ;
+                  sh:or ( [ sh:class schema:Organization ] [ sh:class schema:Person ] ) ] ;
+    sh:property [ sh:path schema:provider ;
+                  sh:or ( [ sh:class schema:Organization ] [ sh:class schema:Person ] ) ] ;
+    sh:property [ sh:path schema:totalPaymentDue ; sh:class schema:MonetaryAmount ; sh:maxCount 1 ] ;
+    sh:property [ sh:path schema:identifier ; sh:maxCount 1 ] ;
+    sh:property [ sh:path schema:paymentStatus ; sh:maxCount 1 ;
+                  sh:in ( schema:PaymentAutomaticallyApplied schema:PaymentComplete schema:PaymentDeclined
+                          schema:PaymentDue schema:PaymentPastDue ) ] .
+
+ex:InvoiceOnlyShape a sh:NodeShape ;   # these properties are only defined on Invoice
+    sh:targetSubjectsOf schema:customer , schema:provider , schema:category , schema:totalPaymentDue , schema:paymentStatus ;
+    sh:class schema:Invoice .
+
+ex:DiagnosisShape a sh:NodeShape ;
+    sh:targetSubjectsOf schema:diagnosis ; sh:class schema:Patient ;
+    sh:property [ sh:path schema:diagnosis ; sh:class schema:MedicalCondition ] .
+
+ex:CodeShape a sh:NodeShape ;
+    sh:targetSubjectsOf schema:code ; sh:class schema:MedicalEntity ;
+    sh:property [ sh:path schema:code ; sh:class schema:MedicalCode ] .
+
+ex:OfferShape a sh:NodeShape ;
+    sh:targetClass schema:Offer ;
+    sh:property [ sh:path schema:offeredBy ;
+                  sh:or ( [ sh:class schema:Organization ] [ sh:class schema:Person ] ) ] ;
+    sh:property [ sh:path schema:price ; sh:datatype xsd:decimal ; sh:maxCount 1 ] ;
+    sh:property [ sh:path schema:priceCurrency ; sh:datatype xsd:string ; sh:maxCount 1 ] .
+
+ex:OfferOnlyShape a sh:NodeShape ;
+    sh:targetSubjectsOf schema:itemOffered , schema:offeredBy ; sh:class schema:Offer .
+
+ex:ActionShape a sh:NodeShape ;
+    sh:targetClass schema:Action ;
+    sh:property [ sh:path schema:agent ; sh:maxCount 1 ;
+                  sh:or ( [ sh:class schema:Organization ] [ sh:class schema:Person ] ) ] ;
+    sh:property [ sh:path schema:actionStatus ; sh:maxCount 1 ;
+                  sh:in ( schema:ActiveActionStatus schema:CompletedActionStatus schema:FailedActionStatus
+                          schema:PotentialActionStatus ) ] .
+
+ex:ActionOnlyShape a sh:NodeShape ;
+    sh:targetSubjectsOf schema:agent , schema:object , schema:error , schema:actionStatus ; sh:class schema:Action .
+
+ex:PayActionShape a sh:NodeShape ;
+    sh:targetClass schema:PayAction ;
+    sh:property [ sh:path schema:agent ; sh:minCount 1 ;
+                  sh:message "A PayAction needs an agent: who pays (for an insurer payment, the organization the invoice is billed to)." ] ;
+    sh:property [ sh:path schema:object ; sh:minCount 1 ;
+                  sh:message "A PayAction needs an object: what is paid for (the Invoice)." ] ;
+    sh:property [ sh:path schema:recipient ;
+                  sh:or ( [ sh:class schema:Organization ] [ sh:class schema:Person ] ) ] ;
+    sh:property [ sh:path schema:price ; sh:datatype xsd:decimal ; sh:maxCount 1 ] ;
+    sh:property [ sh:path schema:priceCurrency ; sh:datatype xsd:string ; sh:maxCount 1 ] .
+
+ex:RecipientOnlyShape a sh:NodeShape ;
+    sh:targetSubjectsOf schema:recipient ; sh:class schema:PayAction .
+
+ex:PriceOnlyShape a sh:NodeShape ;
+    sh:targetSubjectsOf schema:price , schema:priceCurrency ;
+    sh:or ( [ sh:class schema:Offer ] [ sh:class schema:TradeAction ] ) .
+
+# ---------------------------------------------------------------- values
+
+ex:PersonShape a sh:NodeShape ;
+    sh:targetSubjectsOf schema:jobTitle ; sh:class schema:Person .
+
+ex:MonetaryAmountShape a sh:NodeShape ;
+    sh:targetClass schema:MonetaryAmount ;
+    sh:property [ sh:path schema:value ; sh:datatype xsd:decimal ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:message "A MonetaryAmount needs exactly one numeric value." ] ;
+    sh:property [ sh:path schema:currency ; sh:datatype xsd:string ; sh:maxCount 1 ] .
+
+ex:ValueOnlyShape a sh:NodeShape ;
+    sh:targetSubjectsOf schema:value , schema:currency ; sh:class schema:MonetaryAmount .
+
+ex:MedicalCodeShape a sh:NodeShape ;
+    sh:targetClass schema:MedicalCode ;
+    sh:property [ sh:path schema:codeValue ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [ sh:path schema:codingSystem ; sh:datatype xsd:string ; sh:maxCount 1 ] .
+
+ex:CodeValueOnlyShape a sh:NodeShape ;
+    sh:targetSubjectsOf schema:codeValue , schema:codingSystem ; sh:class schema:MedicalCode .
+
+ex:MedicalSpecialtyShape a sh:NodeShape ;
+    sh:targetSubjectsOf schema:medicalSpecialty ; sh:class schema:MedicalOrganization ;
+    sh:property [ sh:path schema:medicalSpecialty ; sh:class schema:MedicalSpecialty ] .
