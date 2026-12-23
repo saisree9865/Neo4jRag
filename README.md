@@ -21,6 +21,18 @@ python -m graphrag.query "Which teams depend on the billing service?"
 ```
 Explore the graph in Neo4j Browser: `MATCH p=(:Entity)-[:RELATED]->(:Entity) RETURN p LIMIT 50`.
 
+## Ontology-based KG-RAG (`ontology_rag/`)
+Same documents, but the graph follows a fixed domain ontology (hospital billing and claims) instead of free-form extraction. [ontology_rag/ontology.py](ontology_rag/ontology.py) defines 9 entity types (Claim, Patient, Doctor, Department, Payer, Procedure, Diagnosis, DenialReason, Hospital), their typed properties (amounts, dates, status) and the 10 allowed relations. It drives the extraction prompt, validation (unknown types dropped, wrong relation names or directions repaired) and the Neo4j labels and relationship types. Nodes carry their type as a label (`:Claim`, `:Doctor`, ...) and use canonical ids (claim number, patient id, procedure and ICD codes, normalised names), so the same entity from different files becomes one node.
+
+```powershell
+python -m ontology_rag.ingest                  # chunk embeddings to Neo4j and Azure AI Search (--store neo4j|azure|both)
+python -m ontology_rag.query --mode neo4j  --debug "Which doctors had claims denied for missing prior authorization?"
+python -m ontology_rag.query --mode hybrid "..."   # chunk search in Azure AI Search instead of Neo4j
+python -m ontology_rag.reset --yes             # removes only the ontology graph and its search index
+python -m unittest tests.test_ontology         # ontology validation tests
+```
+At query time the question is linked to ontology entities (exact name or id, then a full-text name search), the graph is expanded from them and from the entities of the retrieved chunks, and typed facts such as `Claim C1004 (Claim): billed=1800.0, status=Denied -> BILLED_BY Dr. Anita Rao (Doctor)` are added to the context. `retrieve()` has the same `{hits, graph, extra}` shape as the other setups. Ontology nodes use their own labels (`OntoChunk`, `OntoEntity`, ...) and Azure index (`graphrag-onto-chunks`), so they sit next to the v1/v2 data in the same Neo4j instance (the second Aura instance by default; `ONTO_NEO4J=v2` for the main one). To change domain, replace `ENTITY_TYPES` and `RELATIONS`.
+
 ## Evaluation
 ```powershell
 python -m eval.run_eval            # all questions, both modes
