@@ -11,7 +11,7 @@ prices (PRICE_SOURCE); override any of them in .env:
 Azure AI Search and Neo4j hosting are billed per hour/tier, not per token, so they are not included.
 Saves eval/results/deepeval_<timestamp>_cost.json; python -m eval.compare picks up the latest one.
 
-Usage: python -m eval.cost [--limit N] [--k 5]
+Usage: python -m eval.cost [--mode <setups, comma separated>] [--limit N] [--k 5]
 """
 import argparse
 import logging
@@ -23,7 +23,7 @@ from datetime import datetime
 from graphrag.clients import CHAT_MODEL, EMBED_MODEL, openai_client
 from graphrag.query import generate
 
-from .deepeval_eval import HERE, MODES, context_builder, retriever
+from .deepeval_eval import HERE, MODE_GROUPS, MODES, context_builder, retriever
 
 
 class Meter:
@@ -83,11 +83,12 @@ def cost_usd(tokens: dict, p: dict) -> float | None:
             + tokens["chat_output"] * p["chat_output"]) / 1e6
 
 
-def measure(dataset: list[dict], k: int) -> dict:
+def measure(dataset: list[dict], k: int, modes: list[str]) -> dict:
     oai = openai_client()
     meter = Meter(oai)
     out = {}
-    for mode, label in MODES.items():
+    for mode in modes:
+        label = MODES[mode]
         fetch, build_context, rows = retriever(mode), context_builder(mode), []
         print(f"{label}...")
         for q in dataset:
@@ -109,14 +110,20 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--limit", type=int, default=0, help="only the first N questions")
     ap.add_argument("--k", type=int, default=5, help="top-k chunks from the chunk search")
+    ap.add_argument("--mode", default="all",
+                    help="setups or groups to measure, comma separated (default all), e.g. onto_neo4j,onto_hybrid")
     args = ap.parse_args()
+    modes = [m for part in args.mode.split(",") for m in MODE_GROUPS.get(part.strip(), [part.strip()])]
+    unknown = [m for m in modes if m not in MODES]
+    if unknown:
+        sys.exit(f"Unknown setup: {', '.join(unknown)}. Choose from: {', '.join([*MODES, *MODE_GROUPS])}")
     dataset = json.loads((HERE / "dataset.json").read_text(encoding="utf-8"))
     if args.limit:
         dataset = dataset[: args.limit]
 
     out = HERE / "results" / f"deepeval_{datetime.now():%Y%m%d_%H%M%S}_cost.json"
     out.write_text(json.dumps({"chat_model": CHAT_MODEL, "embedding_model": EMBED_MODEL, "k": args.k,
-                               "setups": measure(dataset, args.k)}, indent=2), encoding="utf-8")
+                               "setups": measure(dataset, args.k, modes)}, indent=2), encoding="utf-8")
     print(f"Token usage: {out}")
     from .compare import build_comparison, latest_runs
     if latest_runs():
