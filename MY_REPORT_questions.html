@@ -50,6 +50,8 @@
   <h1>Which setup does better, question by question</h1>
   <p class="sub">Accuracy = correctness judged by Claude Sonnet 5.5 (0 to 1), once per question. Sources: eval run of
      21 Dec 2026 (21 sample questions), 3 targeted test questions, retrieval-only checks (shown as "x/y claims found").
+     Added 23 Dec: two Common ontology (schema.org) setups, each with the reference-free judge's verdict
+     (correct / partial / incorrect) and its one-line reason; the targeted tests were not run for them.
      <span class="tag real">✓ real</span> = the setups retrieved different information;
      <span class="tag noise">≈ small</span> = same answer, gap is judge wording or noise.</p>
 
@@ -64,6 +66,8 @@
     <div class="others">
       <div class="other lose"><span class="label">Azure AI Search only</span><span class="acc">0.20</span><span class="ans">only C1006</span></div>
       <div class="other lose"><span class="label">Combined</span><span class="acc">0.20</span><span class="ans">only C1006</span></div>
+      <div class="other tie"><span class="label">Common onto (Neo4j)</span><span class="acc">&ndash;</span><span class="ans">not run (targeted test, not part of the 23 Dec run)</span></div>
+      <div class="other tie"><span class="label">Common onto (Search+Neo4j)</span><span class="acc">&ndash;</span><span class="ans">not run (targeted test, not part of the 23 Dec run)</span></div>
     </div>
     <div class="why"><b>Why:</b> Neo4j's keyword search matches the doctor's name in all 4 claim chunks; Azure's top 5 has only one, and Combined's graph does not add the rest.</div>
   </div>
@@ -76,6 +80,8 @@
     <div class="others">
       <div class="other lose"><span class="label">Azure AI Search only</span><span class="acc">2/5</span><span class="ans">claims found</span></div>
       <div class="other lose"><span class="label">Combined</span><span class="acc">2/5</span><span class="ans">claims found</span></div>
+      <div class="other tie"><span class="label">Common onto (Neo4j)</span><span class="acc">&ndash;</span><span class="ans">not run (targeted test, not part of the 23 Dec run)</span></div>
+      <div class="other tie"><span class="label">Common onto (Search+Neo4j)</span><span class="acc">&ndash;</span><span class="ans">not run (targeted test, not part of the 23 Dec run)</span></div>
     </div>
     <div class="why"><b>Why:</b> same as above: Neo4j's chunk search finds all matching claim chunks.</div>
   </div>
@@ -88,6 +94,8 @@
     <div class="others">
       <div class="other tie"><span class="label">Azure AI Search only</span><span class="acc">0.90</span><span class="ans">correct (tie)</span></div>
       <div class="other lose"><span class="label">Combined</span><span class="acc">0.80</span><span class="ans">correct, judged a little lower</span></div>
+      <div class="other tie"><span class="label">Common onto (Neo4j)</span><span class="acc">correct</span><span class="ans">C1004, atherosclerotic heart disease (I25.10)<br><span class="src">Judge: The context shows Claim C1004 is the only denied Cardiology claim: Echocardiogram, Linda Carver, MediShield, denied for missing prior authorization, diagnosis Atherosclerotic heart disease&hellip;</span></span></div>
+      <div class="other tie"><span class="label">Common onto (Search+Neo4j)</span><span class="acc">correct</span><span class="ans">C1004, atherosclerotic heart disease (I25.10)<br><span class="src">Judge: The context shows Claim C1004 (Cardiology, Echocardiogram, denied for missing prior authorization) with diagnosis I25.10 as the only denied Cardiology claim; the other denied claims (C1017&hellip;</span></span></div>
     </div>
     <div class="why"><b>Why:</b> all three give the same correct answer; the 0.10 gap is judge wording.</div>
   </div>
@@ -103,8 +111,10 @@
     <div class="others">
       <div class="other tie"><span class="label">Neo4j only</span><span class="acc">1.00</span><span class="ans">same correct answer (tie)</span></div>
       <div class="other lose"><span class="label">Azure AI Search only</span><span class="acc">0.40</span><span class="ans">BlueHarbor 1 (misses C1025)</span></div>
+      <div class="other tie"><span class="label">Common onto (Neo4j)</span><span class="acc">correct</span><span class="ans">BlueHarbor 2 (C1012, C1025), Evergreen 1, MediShield 1<br><span class="src">Judge: The context shows denied claims C1012 and C1025 (BlueHarbor Health, FailedActionStatus/PaymentDeclined), C1017 (Evergreen Mutual), and C1004 (MediShield Senior Plan).</span></span></div>
+      <div class="other tie"><span class="label">Common onto (Search+Neo4j)</span><span class="acc">correct</span><span class="ans">one each; BlueHarbor 1 (misses C1025) <span class="tag noise">review</span><br><span class="src">Judge: The context shows exactly three denied claims, each with a different payer: C1017 (Evergreen Mutual), C1004 (MediShield Senior Plan) and C1012 (BlueHarbor Health).</span></span></div>
     </div>
-    <div class="why"><b>Why:</b> Azure's top 5 misses claim C1025; the graph brings it back as a neighbour chunk through the shared "Denied" and "BlueHarbor Health" entities.</div>
+    <div class="why"><b>Why:</b> Azure's top 5 misses claim C1025; the graph brings it back as a neighbour chunk through the shared "Denied" and "BlueHarbor Health" entities.<br><b>Common onto:</b> Common onto (Search+Neo4j) misses C1025 like Azure AI Search only, yet is rated correct (Search only: partially correct); flagged for review.</div>
   </div>
 
   <div class="card">
@@ -115,6 +125,8 @@
     <div class="others">
       <div class="other lose"><span class="label">Neo4j only</span><span class="acc">0.40</span><span class="ans">only C1021</span></div>
       <div class="other lose"><span class="label">Azure AI Search only</span><span class="acc">0.30</span><span class="ans">only C1009</span></div>
+      <div class="other tie"><span class="label">Common onto (Neo4j)</span><span class="acc">&ndash;</span><span class="ans">not run (targeted test, not part of the 23 Dec run)</span></div>
+      <div class="other tie"><span class="label">Common onto (Search+Neo4j)</span><span class="acc">&ndash;</span><span class="ans">not run (targeted test, not part of the 23 Dec run)</span></div>
     </div>
     <div class="why"><b>Why:</b> Azure finds one chemotherapy claim and the graph adds the other. None finds C1008 (an "oncology consultation"; the word "cancer" is not in its text).</div>
   </div>
@@ -127,6 +139,8 @@
     <div class="others">
       <div class="other tie"><span class="label">Neo4j only</span><span class="acc">7/7</span><span class="ans">claims found (tie)</span></div>
       <div class="other lose"><span class="label">Azure AI Search only</span><span class="acc">5/7</span><span class="ans">claims found</span></div>
+      <div class="other tie"><span class="label">Common onto (Neo4j)</span><span class="acc">&ndash;</span><span class="ans">not run (targeted test, not part of the 23 Dec run)</span></div>
+      <div class="other tie"><span class="label">Common onto (Search+Neo4j)</span><span class="acc">&ndash;</span><span class="ans">not run (targeted test, not part of the 23 Dec run)</span></div>
     </div>
     <div class="why"><b>Why:</b> the graph adds the 2 claims Azure's top 5 misses.</div>
   </div>
@@ -139,6 +153,8 @@
     <div class="others">
       <div class="other tie"><span class="label">Neo4j only</span><span class="acc">1.00</span><span class="ans">correct (tie)</span></div>
       <div class="other lose"><span class="label">Azure AI Search only</span><span class="acc">0.80</span><span class="ans">correct total and pending claim, did not name each claim</span></div>
+      <div class="other tie"><span class="label">Common onto (Neo4j)</span><span class="acc">correct</span><span class="ans">$10,850 (C1008, C1009, C1021); C1009 pending<br><span class="src">Judge: The context lists three claims for Amara Njoku (P008): C1008 at $450, C1009 at $5,200 and C1021 at $5,200.</span></span></div>
+      <div class="other tie"><span class="label">Common onto (Search+Neo4j)</span><span class="acc">correct</span><span class="ans">$10,850 (C1008, C1009, C1021); C1009 pending<br><span class="src">Judge: The context lists Amara Njoku's claims as C1008 ($450.00), C1009 ($5,200.00) and C1021 ($5,200.00), which sum to $10,850.00.</span></span></div>
     </div>
     <div class="why"><b>Why:</b> all three are right; Search only lost points for completeness, not for a missing claim.</div>
   </div>
@@ -151,6 +167,8 @@
     <div class="others">
       <div class="other lose"><span class="label">Neo4j only</span><span class="acc">0.00</span><span class="ans">"5"</span></div>
       <div class="other lose"><span class="label">Azure AI Search only</span><span class="acc">0.00</span><span class="ans">"5"</span></div>
+      <div class="other lose"><span class="label">Common onto (Neo4j)</span><span class="acc">incorrect</span><span class="ans">"5"<br><span class="src">Judge: The answer says there are 5 claims, but it lists only 4 IDs from the retrieved claim passages as 5 (C1001, C1006, C1012, C1016, C1018).</span></span></div>
+      <div class="other lose"><span class="label">Common onto (Search+Neo4j)</span><span class="acc">incorrect</span><span class="ans">"5"<br><span class="src">Judge: The answer says there are 5 claims, but the graph context references many more claim IDs (C1004, C1007, C1010, C1012, C1014, C1015, C1016, C1019, C1022, C1023, C1025, C1026) beyond the five&hellip;</span></span></div>
     </div>
     <div class="why"><b>Why:</b> all wrong; Combined saw a few more claims, still far from 26 (a count over all records).</div>
   </div>
@@ -166,6 +184,8 @@
     <div class="others">
       <div class="other tie"><span class="label">Neo4j only</span><span class="acc">1.00</span><span class="ans">correct &middot; 3,483 tokens &middot; 7.0 s</span></div>
       <div class="other tie"><span class="label">Combined</span><span class="acc">1.00</span><span class="ans">correct &middot; 3,954 tokens &middot; 6.3 s</span></div>
+      <div class="other tie"><span class="label">Common onto (Neo4j)</span><span class="acc">&ndash;</span><span class="ans">not run (targeted test, not part of the 23 Dec run)</span></div>
+      <div class="other tie"><span class="label">Common onto (Search+Neo4j)</span><span class="acc">&ndash;</span><span class="ans">not run (targeted test, not part of the 23 Dec run)</span></div>
     </div>
     <div class="why"><b>Why:</b> same correct answer at about 4&times; fewer tokens and fastest. For one-fact questions the graph only adds cost.</div>
   </div>
@@ -178,8 +198,10 @@
     <div class="others">
       <div class="other tie"><span class="label">Combined</span><span class="acc">0.30</span><span class="ans">right payer, wrong total ($1,003.20) (tie)</span></div>
       <div class="other lose"><span class="label">Neo4j only</span><span class="acc">0.00</span><span class="ans">wrong payer (BlueHarbor)</span></div>
+      <div class="other lose"><span class="label">Common onto (Neo4j)</span><span class="acc">partial</span><span class="ans">BlueHarbor, $3,169.60<br><span class="src">Judge: BlueHarbor Health's completed payments in the graph (C1001 $672, C1006 $1,344, C1014 $1,008, C1022 $145.60) sum to $3,169.60, and its denied claims paid nothing.</span></span></div>
+      <div class="other tie"><span class="label">Common onto (Search+Neo4j)</span><span class="acc">correct</span><span class="ans">Summit Care, $3,498.66 <span class="tag noise">review</span><br><span class="src">Judge: Summit Care's completed payments in the context (C1002 145.08, C1008 251.1, C1018 100.44, C1013 100.44, C1021 2901.6) sum to exactly 3498.66, and the pending C1009 is rightly excluded.</span></span></div>
     </div>
-    <div class="why"><b>Why:</b> Azure's chunk search (used by Search only and Combined) found MediShield's large claims; Neo4j's did not. All totals are wrong.</div>
+    <div class="why"><b>Why:</b> Azure's chunk search (used by Search only and Combined) found MediShield's large claims; Neo4j's did not. All totals are wrong.<br><b>Common onto:</b> Common onto (Search+Neo4j) is rated correct by the reference-free judge, but its answer (Summit Care) contradicts the expected answer on this card, so it is not counted as a win; flagged for review.</div>
   </div>
 
   <div class="card">
@@ -190,6 +212,8 @@
     <div class="others">
       <div class="other lose"><span class="label">Neo4j only</span><span class="acc">0.90</span><span class="ans">all 3, one taken from the glossary</span></div>
       <div class="other lose"><span class="label">Combined</span><span class="acc">0.90</span><span class="ans">all 3 reasons</span></div>
+      <div class="other tie"><span class="label">Common onto (Neo4j)</span><span class="acc">correct</span><span class="ans">2 reasons from claims, out-of-network from the glossary<br><span class="src">Judge: The context shows C1004 denied for 'Prior authorization missing' and C1012 denied for 'Service not medically necessary'.</span></span></div>
+      <div class="other tie"><span class="label">Common onto (Search+Neo4j)</span><span class="acc">correct</span><span class="ans">all 3 reasons, each from a claim<br><span class="src">Judge: The three denial reasons match the context: Claim C1012 was denied as not medically necessary, C1004 for missing prior authorization, and C1017 as out-of-network provider.</span></span></div>
     </div>
     <div class="why"><b>Why:</b> clean context; the gap is small.</div>
   </div>
@@ -202,6 +226,8 @@
     <div class="others">
       <div class="other lose"><span class="label">Neo4j only</span><span class="acc">0.90</span><span class="ans">C1009, C1023</span></div>
       <div class="other lose"><span class="label">Combined</span><span class="acc">0.90</span><span class="ans">C1009, C1023</span></div>
+      <div class="other tie"><span class="label">Common onto (Neo4j)</span><span class="acc">correct</span><span class="ans">C1009, C1023<br><span class="src">Judge: The context marks only C1009 (Amara Njoku, Chemotherapy Session, $5,200.00, Summit Care, 2026-09-22) and C1023 (Olivia Brandt, Cardiac Stress Test, $1,200.00, Summit Care, 2026-11-02) as&hellip;</span></span></div>
+      <div class="other tie"><span class="label">Common onto (Search+Neo4j)</span><span class="acc">correct</span><span class="ans">C1009, C1023<br><span class="src">Judge: The context marks C1009 (Amara Njoku, Chemotherapy Session, Summit Care, $5,200.00) and C1023 (Olivia Brandt, Cardiac Stress Test, Summit Care, $1,200.00) as Pending, and the answer's&hellip;</span></span></div>
     </div>
     <div class="why"><b>Why:</b> identical correct answers; the gap is judge noise.</div>
   </div>
@@ -214,17 +240,56 @@
     <div class="others">
       <div class="other lose"><span class="label">Neo4j only</span><span class="acc">0.00</span><span class="ans">"cannot be calculated"</span></div>
       <div class="other lose"><span class="label">Combined</span><span class="acc">0.00</span><span class="ans">"cannot be determined"</span></div>
+      <div class="other lose"><span class="label">Common onto (Neo4j)</span><span class="acc">partial</span><span class="ans">$4,503.36 (Evergreen + Summit Care payments only)<br><span class="src">Judge: The arithmetic is right: Evergreen Mutual's completed payments sum to $1,004.70 and Summit Care's to $3,498.66, giving $4,503.36.</span></span></div>
+      <div class="other lose"><span class="label">Common onto (Search+Neo4j)</span><span class="acc">incorrect</span><span class="ans">$3,498.66 (Summit Care payments only)<br><span class="src">Judge: $3,498.66 is exactly the sum of the five completed Summit Care payments (145.08+251.1+100.44+100.44+2901.6), but the context shows nothing about payments from BlueHarbor, Evergreen or&hellip;</span></span></div>
     </div>
-    <div class="why"><b>Why:</b> all fail (a total over all records); noise.</div>
+    <div class="why"><b>Why:</b> all fail (a total over all records); noise.<br><b>Common onto:</b> Both Common onto setups add up only the payments their graph facts show: Common onto (Neo4j) is rated partially correct, Common onto (Search+Neo4j) presents its sum as the total and is rated incorrect, while the other three are rated correct for saying it cannot be computed.</div>
   </div>
+
+  <!-- ===================== ONTOLOGY ===================== -->
+  <h2>Ontology setups do better</h2>
+
+  <div class="card">
+    <div class="q">For patients covered by MediShield Senior Plan, what is the total insurer payment? <span class="tag real">✓ real</span></div>
+    <div class="src">q16</div>
+    <div class="exp">Expected: $5,918.00, six MediShield payments (the same total as in the q11 card)</div>
+    <div class="winner"><span class="label">Common onto (Neo4j), Common onto (Search+Neo4j)</span><span class="acc">correct</span><span class="ans">both $5,918.00: all six payments (C1003, C1010, C1015, C1019, C1020, C1026)</span></div>
+    <div class="others">
+      <div class="other lose"><span class="label">Azure AI Search only</span><span class="acc">correct</span><span class="ans">$5,772.80, misses C1015 and C1019 (rated correct by the judge)</span></div>
+      <div class="other lose"><span class="label">Neo4j only</span><span class="acc">correct</span><span class="ans">$5,852.00, misses C1019 (rated correct by the judge)</span></div>
+      <div class="other lose"><span class="label">Combined</span><span class="acc">incorrect</span><span class="ans">$5,838.80, misses C1015</span></div>
+    </div>
+    <div class="why"><b>Why:</b> the payments the chunk search misses come from the schema.org graph: the judge notes that C1010 and C1019 (Common onto, Neo4j) and C1015 and C1019 (Common onto, Search+Neo4j) appear only as graph payment facts. Search only and Neo4j only are rated correct by the reference-free judge although their totals are incomplete: it sees only what was retrieved.</div>
+  </div>
+
+  <div class="card">
+    <div class="q">What is the total billed amount across all claims? <span class="tag noise">≈ small</span></div>
+    <div class="src">q8</div>
+    <div class="exp">Expected: $53,330.00 over all 26 claims; no setup gives it</div>
+    <div class="winner"><span class="label">Common onto (Neo4j)</span><span class="acc">correct</span><span class="ans">$3,450.00 from the three claims whose amounts it saw, and says a complete total cannot be determined</span></div>
+    <div class="others">
+      <div class="other lose"><span class="label">Neo4j only</span><span class="acc">partial</span><span class="ans">$3,450.00 "across the three provided claims"</span></div>
+      <div class="other lose"><span class="label">Azure AI Search only</span><span class="acc">incorrect</span><span class="ans">$4,310.00 presented as the total</span></div>
+      <div class="other lose"><span class="label">Combined</span><span class="acc">incorrect</span><span class="ans">$6,110.00 presented as the total</span></div>
+      <div class="other lose"><span class="label">Common onto (Search+Neo4j)</span><span class="acc">incorrect</span><span class="ans">$6,970.00 presented as the total</span></div>
+    </div>
+    <div class="why"><b>Why:</b> nobody has all 26 claims; Common onto (Neo4j) wins only because it says its sum is incomplete. Neo4j only gives the same $3,450.00 with a weaker caveat and is rated partially correct, so the gap is mostly judge wording.</div>
+  </div>
+
+  <p class="sub">Common onto (Search+Neo4j) is also the only setup rated correct on q11, but that answer contradicts
+     the card's expected answer, so it is not counted here (see the q11 card).</p>
 
   <!-- ===================== SUMMARY ===================== -->
   <h2>No difference</h2>
+  <p class="sub">From the 23 Dec reference-free verdicts of all five setups.</p>
   <ul>
-    <li><b>Correct everywhere (all 1.00 or 0.90):</b> q1 Olivia Brandt owes on C1013 &middot; q2 why C1012 was denied &middot;
-        q3 Summit Care allowed % &middot; q14 doctors with prior-authorization denials &middot; q15 denied money by reason &middot;
+    <li><b>Correct in all five:</b> q1 Olivia Brandt owes on C1013 &middot; q2 why C1012 was denied &middot;
+        q3 Summit Care allowed % &middot; q6 denial reasons &middot; q13 pending claims &middot; q14 doctors with
+        prior-authorization denials &middot; q15 denied money by reason &middot; q17 denied Cardiology claims &middot;
         q20 / q21 unanswerable, refused correctly.</li>
-    <li><b>Wrong everywhere (0.00 to 0.20):</b> q5, q7, q8, q10, q12, q16: totals and counts over all records.</li>
+    <li><b>Incorrect in all five:</b> q4 number of claims, q5 denial rate: counts over all records.</li>
+    <li><b>No setup fully correct</b> (partially correct or incorrect everywhere): q10 total patient
+        responsibility, q12 department with the highest billed amount: totals over all records from a few claims.</li>
   </ul>
 
   <h2>Conclusion</h2>
@@ -233,10 +298,17 @@
     <tr><td><b>Neo4j only</b></td><td>"List everything for a named person or thing"</td><td>Dr. Yuki Tanaka: 0.90 vs 0.20 / 0.20</td></tr>
     <tr><td><b>Combined</b></td><td>Connecting records across chunks (multi-hop)</td><td>q19: 1.00 vs 0.40 (Search only); cancer: 0.50 vs 0.40 / 0.30</td></tr>
     <tr><td><b>Azure AI Search only</b></td><td>One-fact questions: same accuracy, ~4&times; cheaper, fastest</td><td>Evergreen patient share: 867 vs ~3,500 tokens</td></tr>
-    <tr><td><b>None</b></td><td>Totals, counts, "highest / most" over all records</td><td>q4&ndash;q12, q16</td></tr>
+    <tr><td><b>Common onto (Neo4j)</b></td><td>Multi-hop: 6 of 6 correct; also the only setup rated correct on q8, by saying its total is incomplete</td><td>q16: complete MediShield total $5,918.00 vs $5,772.80 (Search only) and $5,852.00 (Neo4j only)</td></tr>
+    <tr><td><b>Common onto (Search+Neo4j)</b></td><td>Multi-hop: 6 of 6 correct, like Common onto (Neo4j), with Azure AI Search for the chunks</td><td>q16: $5,918.00 as well; its q11 and q19 "correct" verdicts are flagged for review</td></tr>
+    <tr><td><b>None</b></td><td>Totals, counts, "highest / most" over all records</td><td>q4, q5 (incorrect in all five); q10, q12 (no setup fully correct)</td></tr>
   </table>
   <ul>
     <li>Each question was judged once; "≈ small" gaps are effectively ties.</li>
+    <li>Common onto rows: verdicts from the 23 Dec reference-free run (Claude Sonnet 5.5 judge, no expected answers),
+        with the judge's reason; the rows above them keep their 21 Dec scores. <span class="tag noise">review</span>
+        marks a verdict that contradicts the card's expected answer.</li>
+    <li>Common onto (Neo4j) and (Search+Neo4j) share one schema.org graph in its own Aura instance; they differ only in
+        how they find the first 5 chunks.</li>
     <li>Neo4j only and Combined share the same graph, so they differ only in how they find the first 5 chunks.</li>
     <li>To see which chunks each setup retrieved for any question: <code>python MY_show_chunks.py "your question"</code></li>
   </ul>

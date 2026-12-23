@@ -18,7 +18,7 @@ It has its own Neo4j Aura instance (`NEO4J_*_COMMON` in `.env`); the graphrag an
 | `try_questions.py` | Runs eval questions through both setups and writes a readable results folder (`<date_time>/`, or `<date_time>_cypher/` with `--cypher`). |
 | `dry_run.py`, `reset.py`, `db.py` | Try extraction on a few chunks without writing; wipe this instance; connection. |
 | `output/` | Working files, not in git: extraction cache, ingest report, dry runs. |
-| `results/<date_time>/` | One folder per question test: start with `summary.md`. |
+| `results/<date_time>/` | One folder per question test: start with `summary.md`. Note: `2026-12-23_1502` was run with Text2Cypher on, before it became optional. |
 
 ## Run
 
