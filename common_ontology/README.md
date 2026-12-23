@@ -8,14 +8,14 @@ It has its own Neo4j Aura instance (`NEO4J_*_COMMON` in `.env`); the graphrag an
 
 | Path | What it is |
 |---|---|
-| `ontology/schemaorg_subset.ttl` | The ontology (RDF/RDFS/OWL, Turtle): 23 schema.org classes, 27 properties, checked against schema.org V30.1. `skos:scopeNote` holds the usage notes the extractor sees. |
+| `ontology/schemaorg_subset.ttl` | The ontology (RDF/RDFS/OWL, Turtle): 21 schema.org classes (14 offered to the extractor, 7 umbrella classes kept for the hierarchy), 6 enumeration types and 27 properties, checked against schema.org V30.1. `skos:scopeNote` holds the usage notes the extractor sees. |
 | `ontology/shapes.ttl` | SHACL rules that reject extracted facts breaking the ontology (wrong source/target type, non-numeric amounts, unknown statuses, missing payer, ...). |
 | `vocabulary.py` | Reads the `.ttl` and generates the extraction prompt, the strict JSON schema and the class hierarchy. |
 | `extract.py` | Per chunk: Structured Outputs → RDF → SHACL check → one repair attempt with the SHACL messages → drop what still fails. |
 | `ingest.py` | Copies the chunks (with embeddings) from v1, extracts all chunks (cached), merges entities across chunks, writes the graph, checks totals against known answers. |
-| `query.py` | Retrieval (Neo4j vector + full-text, or Azure AI Search) → schema.org graph facts → Text2Cypher results → answer. |
-| `text2cypher.py` | Read-only Cypher for counts and totals, generated from the ontology's schema. |
-| `try_questions.py` | Runs eval questions through both setups and writes a readable results folder. |
+| `query.py` | Retrieval (Neo4j vector + full-text, or Azure AI Search) → schema.org graph facts → answer. Counts and totals come from the graph facts only (as in `ontology_rag/`); `--cypher` adds Text2Cypher results. |
+| `text2cypher.py` | Optional, off by default: read-only Cypher for counts and totals, generated from the ontology's schema. Used only with `--cypher`, to measure "ontology + database queries" separately. |
+| `try_questions.py` | Runs eval questions through both setups and writes a readable results folder (`<date_time>/`, or `<date_time>_cypher/` with `--cypher`). |
 | `dry_run.py`, `reset.py`, `db.py` | Try extraction on a few chunks without writing; wipe this instance; connection. |
 | `output/` | Working files, not in git: extraction cache, ingest report, dry runs. |
 | `results/<date_time>/` | One folder per question test: start with `summary.md`. |
@@ -27,8 +27,10 @@ python -m common_ontology.dry_run                        # try extraction on 4 c
 python -m common_ontology.ingest                         # build the graph (re-uses cached extractions)
 python -m common_ontology.query --backend neo4j "Which claims are pending?"
 python -m common_ontology.query --backend hybrid "Which claims are pending?"
-python -m common_ontology.try_questions                  # 6 sample questions, both setups
+python -m common_ontology.query --cypher "What is the total amount paid by insurers?"   # with Text2Cypher
+python -m common_ontology.try_questions                  # 6 sample questions, both setups, graph facts only
 python -m common_ontology.try_questions --all            # all questions in eval/dataset.json
+python -m common_ontology.try_questions --cypher         # the same, with Text2Cypher for counts and totals
 python -m common_ontology.reset --yes                    # empty this instance only
 ```
 

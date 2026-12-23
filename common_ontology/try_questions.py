@@ -9,7 +9,8 @@ Writes common_ontology/results/<YYYY-MM-DD_HHMM>/
 "Pass" here is the quick deterministic check from eval/dataset.json (must_include strings appear in the answer);
 the full DeepEval scoring is a separate step.
 
-Usage: python -m common_ontology.try_questions [--ids q1,q5,...] [--all] [--backend neo4j|hybrid|both]
+Usage: python -m common_ontology.try_questions [--ids q1,q5,...] [--all] [--backend neo4j|hybrid|both] [--cypher]
+  --cypher  also compute counts and totals with Text2Cypher (off by default: graph facts only)
 """
 import argparse
 import json
@@ -87,7 +88,7 @@ def question_md(q: dict, backend: str, row: dict) -> str:
         lines.append("\nMust include: " + ", ".join(f"`{m}`" for m in q["must_include"]))
     lines += ["", "## Database query (Text2Cypher)"]
     if not qr or not qr["needs_query"]:
-        lines.append(f"Not used. Reason: {qr['reason'] if qr else 'no graph'}")
+        lines.append(f"Not used. Reason: {qr['reason']}" if qr else "Off (graph facts only; run with --cypher to use it)")
     else:
         lines += [f"Reason: {qr['reason']}", "", "```cypher", qr["cypher"], "```"]
         if qr["error"]:
@@ -113,6 +114,8 @@ def question_md(q: dict, backend: str, row: dict) -> str:
 def summary_md(run: dict, questions: list[dict], backends: list[str]) -> str:
     lines = [f"# Common ontology (schema.org): question test, {run['started']}", "",
              f"- RAG model: `{run['chat_model']}`; questions from `eval/dataset.json`",
+             "- Counts and totals: " + ("graph facts + Text2Cypher (database queries)" if run["cypher"]
+                                         else "graph facts only (no database queries)"),
              f"- Check: `must_include` strings in the answer (unanswerable: the answer refuses). "
              "Full DeepEval scoring is a separate step.",
              f"- Hybrid chunk ids: {run['hybrid_ids']}" if run.get("hybrid_ids") else "", "",
@@ -140,6 +143,7 @@ def main():
     ap.add_argument("--ids", help="comma-separated question ids, e.g. q1,q5")
     ap.add_argument("--all", action="store_true", help="all questions in eval/dataset.json")
     ap.add_argument("--backend", choices=["neo4j", "hybrid", "both"], default="both")
+    ap.add_argument("--cypher", action="store_true", help="also use Text2Cypher for counts and totals")
     args = ap.parse_args()
 
     dataset = json.loads((ROOT / "eval" / "dataset.json").read_text("utf-8"))
@@ -149,17 +153,18 @@ def main():
 
     oai = openai_client()
     meter = Meter(oai)
-    run = {"started": datetime.now().strftime("%Y-%m-%d %H:%M"), "chat_model": CHAT_MODEL, "rows": {}}
+    run = {"started": datetime.now().strftime("%Y-%m-%d %H:%M"), "chat_model": CHAT_MODEL, "cypher": args.cypher,
+           "rows": {}}
     if "hybrid" in backends:
         run["hybrid_ids"] = hybrid_id_check()
         print(run["hybrid_ids"])
-    out = RESULTS / datetime.now().strftime("%Y-%m-%d_%H%M")
+    out = RESULTS / (datetime.now().strftime("%Y-%m-%d_%H%M") + ("_cypher" if args.cypher else ""))
     for b in backends:
         (out / FOLDER[b]).mkdir(parents=True, exist_ok=True)
         run["rows"][b] = {}
         for q in questions:
             before, t0 = meter.snapshot(), time.perf_counter()
-            r = retrieve(oai, q["question"], backend=b)
+            r = retrieve(oai, q["question"], backend=b, use_cypher=args.cypher)
             answer = generate(oai, q["question"], build_context(r))
             after = meter.snapshot()
             row = {"answer": answer, "check": check(q, answer), "seconds": round(time.perf_counter() - t0, 1),

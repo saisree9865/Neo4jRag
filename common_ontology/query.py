@@ -5,12 +5,16 @@
           its chunk ids are the same as the ones stored in this instance
 
 Then, for both: the hit chunks lead to the schema.org nodes they mention, whose typed facts (amounts, statuses,
-payer, patient, ...) go into the context; Text2Cypher adds computed results for counts and totals; the answer comes
-from the same generate() as the other setups, so only retrieval differs.
+payer, patient, ...) go into the context, and the answer comes from the same generate() as the other setups, so only
+retrieval differs. Counts and totals are answered from these graph facts only, as in ontology_rag.
 
-retrieve() returns the same keys as graphrag.query.retrieve ("hits", "graph", "extra") plus "query".
+Optional, off by default: use_cypher=True (--cypher) adds Text2Cypher results (counts and totals computed over the
+whole graph), to measure "ontology + database queries" separately from "ontology alone".
 
-Usage: python -m common_ontology.query [--backend neo4j|hybrid] "your question"
+retrieve() returns the same keys as graphrag.query.retrieve ("hits", "graph", "extra") plus "query" (None unless
+use_cypher).
+
+Usage: python -m common_ontology.query [--backend neo4j|hybrid] [--cypher] "your question"
 """
 import argparse
 import json
@@ -80,7 +84,8 @@ def neo4j_search(oai, question: str, k: int) -> list[dict]:
     return rrf([by_vector, by_text], k)
 
 
-def retrieve(oai, question: str, k: int = 5, use_graph: bool = True, backend: str = "neo4j") -> dict:
+def retrieve(oai, question: str, k: int = 5, use_graph: bool = True, backend: str = "neo4j",
+             use_cypher: bool = False) -> dict:
     logging.disable(logging.WARNING)  # hide driver notices
     if backend == "hybrid":
         hits = search_retrieve(oai, question, k=k, use_graph=False)["hits"]  # Azure AI Search only
@@ -94,7 +99,8 @@ def retrieve(oai, question: str, k: int = 5, use_graph: bool = True, backend: st
                 graph = _facts([r.data() for r in s.run(_expand_query(), chunk_ids=ids,
                                                          max_nodes=MAX_NODES, max_rels=MAX_RELS)])
                 extra = [r.data() for r in s.run(NEIGHBOR_CHUNKS, chunk_ids=ids, k=3)]
-        query = text2cypher.run(oai, question)
+        if use_cypher:
+            query = text2cypher.run(oai, question)
     return {"hits": hits, "graph": graph, "extra": extra, "query": query}
 
 
@@ -111,19 +117,20 @@ def build_context(r: dict) -> str:
     return query_section(r) + base_context(r)
 
 
-def answer(question: str, backend: str = "neo4j", use_graph: bool = True) -> tuple[str, dict]:
+def answer(question: str, backend: str = "neo4j", use_graph: bool = True, use_cypher: bool = False) -> tuple[str, dict]:
     oai = openai_client()
-    r = retrieve(oai, question, use_graph=use_graph, backend=backend)
+    r = retrieve(oai, question, use_graph=use_graph, backend=backend, use_cypher=use_cypher)
     return generate(oai, question, build_context(r)), r
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--backend", choices=BACKENDS, default="neo4j")
+    ap.add_argument("--cypher", action="store_true", help="also compute counts and totals with Text2Cypher")
     ap.add_argument("question", nargs="*")
     args = ap.parse_args()
     question = " ".join(args.question) or input("Question: ")
-    text, r = answer(question, args.backend)
+    text, r = answer(question, args.backend, use_cypher=args.cypher)
     q = r["query"]
     if q and q["needs_query"]:
         print(f"Cypher: {q['cypher']}\nRows: {q['rows']}" + (f"\nError: {q['error']}" if q["error"] else "") + "\n")
