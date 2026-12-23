@@ -21,9 +21,9 @@ import sys
 from datetime import datetime
 
 from graphrag.clients import CHAT_MODEL, EMBED_MODEL, openai_client
-from graphrag.query import build_context, generate
+from graphrag.query import generate
 
-from .deepeval_eval import HERE, MODES, retriever
+from .deepeval_eval import HERE, MODES, context_builder, retriever
 
 
 class Meter:
@@ -88,7 +88,7 @@ def measure(dataset: list[dict], k: int) -> dict:
     meter = Meter(oai)
     out = {}
     for mode, label in MODES.items():
-        fetch, rows = retriever(mode), []
+        fetch, build_context, rows = retriever(mode), context_builder(mode), []
         print(f"{label}...")
         for q in dataset:
             n = len(meter.calls)

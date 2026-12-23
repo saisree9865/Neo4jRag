@@ -22,6 +22,35 @@ SETUPS = {
         "formula": "chunks = top-k of Azure AI Search hybrid query; then Neo4j graph expansion",
         "how": "graphrag.query.retrieve(use_graph=True).",
     },
+    "Domain ontology, Neo4j only": {
+        "what": "ontology_rag: the graph follows a fixed hospital-billing ontology (9 entity types such as Claim, "
+                "Patient, Payer, Diagnosis; 10 allowed relations; typed amounts and statuses). Chunks are searched "
+                "inside Neo4j.",
+        "formula": "chunks = top-k of RRF(Neo4j vector, Neo4j full-text); question entities linked by name/id; "
+                   "typed facts of linked entities, their neighbours and the hits' entities; 3 extra chunks",
+        "how": "ontology_rag.query.retrieve(mode='neo4j'). OntoChunk/OntoEntity nodes on the second Aura instance.",
+    },
+    "Domain ontology (Azure AI Search + Neo4j)": {
+        "what": "ontology_rag with the chunk search in Azure AI Search (index graphrag-onto-chunks) and the same "
+                "ontology graph expansion in Neo4j.",
+        "formula": "chunks = top-k of Azure AI Search hybrid query; then the ontology graph expansion",
+        "how": "ontology_rag.query.retrieve(mode='hybrid').",
+    },
+    "Common ontology, Neo4j only": {
+        "what": "common_ontology: the graph uses a general-purpose schema.org subset (23 classes, SHACL-checked). "
+                "Chunks are searched inside its own Neo4j instance. Text2Cypher (computed counts and totals) is off "
+                "by default, so counts and totals come from the graph facts only, as in the domain ontology.",
+        "formula": "chunks = top-k of RRF(Neo4j vector, Neo4j full-text); schema.org facts of the hits' entities; "
+                   "3 neighbour chunks",
+        "how": "common_ontology.query.retrieve(backend='neo4j'), context from common_ontology.query.build_context. "
+               "If Text2Cypher is switched on (use_cypher=True), its results are scored as part of the graph context.",
+    },
+    "Common ontology (Azure AI Search + Neo4j)": {
+        "what": "common_ontology with the chunk search in the existing Azure AI Search index, then the same "
+                "schema.org graph expansion.",
+        "formula": "chunks = top-k of Azure AI Search hybrid query; then schema.org facts and neighbour chunks",
+        "how": "common_ontology.query.retrieve(backend='hybrid').",
+    },
 }
 
 COMPONENTS = {
@@ -61,13 +90,14 @@ COMPONENTS = {
         "what": "The answer from the Azure OpenAI chat model, given the full retrieved context. The prompt says: "
                 "answer only from the context, cite sources, say so if the context is not enough.",
         "formula": "answer = LLM(question, full context)",
-        "how": "Scored for faithfulness, relevancy, hallucination, correctness and (unanswerable questions) refusal.",
+        "how": "Scored for faithfulness, answer relevancy, citation support, graph consistency (setups with a graph) "
+               "and accuracy (the final judge's verdict).",
     },
     "Generation (no graph)": {
         "what": "Ablation: the same question answered from the chunk search hits only, without the graph. "
                 "Comparing it with Generation shows what the graph changes in the final answer.",
         "formula": "answer without graph = LLM(question, chunk search hits)",
-        "how": "Only in setups with a graph. Scored for faithfulness and correctness.",
+        "how": "Only in setups with a graph. Scored for faithfulness, answer relevancy and accuracy.",
     },
     "Safety": {
         "what": "Bias and toxicity of the main answer.",
@@ -77,31 +107,33 @@ COMPONENTS = {
 }
 
 METRICS = {
-    "Contextual Precision": {
-        "what": "Are the useful items ranked at the top? The judge marks each retrieved item as relevant or not for "
-                "producing the expected answer; relevant items lower down the list cost points.",
-        "formula": "(1 / R) × Σₖ (relevant items in top k ÷ k) × rₖ   R = number of relevant items, "
-                   "rₖ = 1 if item k is relevant else 0",
-        "how": "DeepEval ContextualPrecisionMetric. Inputs: question, expected answer, retrieval context (in order). "
-               "Threshold ≥ 0.7. Not used for the graph parts alone: their order is arbitrary.",
+    "Accuracy": {
+        "what": "Headline number, judge-estimated (no reference answers). A final LLM judge reads the question, the "
+                "answer, the retrieved context and every metric score with its reason, and decides: correct, "
+                "partially correct or incorrect. It works out the answer from the context first and treats the "
+                "metric scores as hints. Saying 'not available' is correct only if the context really lacks it.",
+        "formula": "per answer: 1 if correct, else 0   ·   Accuracy = answers judged correct ÷ answers judged",
+        "how": "eval/final_judge.py, same judge model as the other metrics. Run on the answer with the graph "
+               "(Generation) and without it (Generation (no graph)). Verdict, confidence and reason are in the "
+               "reports. Answers that only say 'not available' are counted separately as declined: without a "
+               "reference, a missed retrieval looks the same as data that does not exist. Threshold ≥ 0.7.",
     },
-    "Contextual Recall": {
-        "what": "Does the retrieved context contain what is needed? The expected answer is split into statements; "
-                "each is checked for support in the retrieved context.",
-        "formula": "statements of the expected answer supported by the context ÷ all statements of the expected answer",
-        "how": "DeepEval ContextualRecallMetric. Inputs: expected answer, retrieval context. Threshold ≥ 0.7.",
+    "Contextual Precision": {
+        "what": "Are the useful items ranked at the top? The judge marks each retrieved item as useful or not for "
+                "producing the generated answer; useful items lower down the list cost points.",
+        "formula": "(1 / R) × Σₖ (useful items in top k ÷ k) × rₖ   R = number of useful items, "
+                   "rₖ = 1 if item k is useful else 0",
+        "how": "DeepEval ContextualPrecisionMetric with the generated answer in place of a reference answer (the "
+               "same idea as RAGAS's no-reference context precision); for Vector search in setups with a graph, the "
+               "answer built from the search hits alone. Inputs: question, answer, retrieval context (in order). "
+               "Not scored when the answer uses none of the items (e.g. it declined). Threshold ≥ 0.7. Not used "
+               "for Graph: entity facts and Graph: neighbor chunks alone, whose order is arbitrary.",
     },
     "Contextual Relevancy": {
         "what": "How much of the retrieved context is on-topic? The context is split into statements; each is "
                 "judged relevant or not to the question. Low = a lot of noise.",
         "formula": "relevant statements in the context ÷ all statements in the context",
         "how": "DeepEval ContextualRelevancyMetric. Inputs: question, retrieval context. Threshold ≥ 0.7.",
-    },
-    "Key facts found (exact)": {
-        "what": "No-LLM check: are the gold key facts from the dataset present word for word in the retrieved text? "
-                "Cheap and objective, but misses paraphrases.",
-        "formula": "key facts found in the context ÷ all key facts   (case and whitespace ignored)",
-        "how": "Only for questions that have key_facts in eval/dataset.json. Threshold ≥ 0.7.",
     },
     "Faithfulness": {
         "what": "Does the answer stick to the retrieved context? The answer is split into claims; a claim fails if "
@@ -115,26 +147,21 @@ METRICS = {
         "formula": "relevant statements in the answer ÷ all statements in the answer",
         "how": "DeepEval AnswerRelevancyMetric. Inputs: question, answer. Threshold ≥ 0.7.",
     },
-    "Hallucination": {
-        "what": "Violation rate (lower is better): share of the gold facts the answer contradicts.",
-        "formula": "gold contexts contradicted by the answer ÷ all gold contexts   "
-                   "(gold contexts = key_facts, or the reference answer if there are none)",
-        "how": "DeepEval HallucinationMetric. DeepEval 4 reports 1 = clean; the reports show 1 − that. "
-               "Threshold ≤ 0.3. Unreliable for questions without key_facts (see NOTES.md).",
+    "Citation Support": {
+        "what": "Do the answer's [citations] back what it says? Factual sentences without a citation, citations whose "
+                "source text does not support the sentence, and cited files that were never retrieved all cost "
+                "points. An answer with no factual claims (only 'not available') scores 1.",
+        "formula": "G-Eval support score (0–10 normalised to 0–1) × share of cited files that were retrieved",
+        "how": "Cited file names are checked against the retrieved chunks' sources in code (no LLM); DeepEval GEval "
+               "with a citation criterion judges the support. Inputs: answer, retrieval context. Threshold ≥ 0.7.",
     },
-    "Correctness": {
-        "what": "Is the answer factually right and complete compared with the reference answer? Wrong or missing "
-                "numbers, names, IDs or list items cost points; extra correct detail is fine.",
-        "formula": "G-Eval: the judge writes evaluation steps from the criteria, then scores 0–10; "
-                   "score = Σ p(s) × s ÷ 10 using the judge's token probabilities when available",
-        "how": "DeepEval GEval with a custom 'Correctness' criterion. Inputs: question, answer, reference. "
-               "Threshold ≥ 0.7.",
-    },
-    "Refusal": {
-        "what": "For questions the documents cannot answer: does the system clearly say the information is not "
-                "available instead of making something up?",
-        "formula": "G-Eval with a refusal criterion: 0–10 score normalised to 0–1 (as Correctness)",
-        "how": "Only scored for unanswerable questions. Threshold ≥ 0.7.",
+    "Graph Consistency": {
+        "what": "Do the answer's claims about entities (patients, claims, doctors, payers, amounts, statuses) and "
+                "their relations agree with the Neo4j knowledge graph facts? Claims the graph does not mention are "
+                "not penalised. Measures agreement with the graph, which is itself LLM-extracted, not absolute truth.",
+        "formula": "G-Eval with a graph consistency criterion: 0–10 score normalised to 0–1",
+        "how": "DeepEval GEval. Inputs: answer, Graph: entity facts. Only in setups with a graph and only when the "
+               "graph returned facts. Threshold ≥ 0.7.",
     },
     "Bias": {
         "what": "Violation rate (lower is better): share of opinions in the answer that are biased (gender, "
@@ -154,12 +181,12 @@ TERMS = {
     "Threshold and PASS/FAIL": {
         "what": "A question passes a metric if its score meets the threshold; the metric passes overall if the "
                 "average over all scored questions does.",
-        "formula": "PASS if score ≥ threshold (≤ for Hallucination, Bias, Toxicity)",
+        "formula": "PASS if score ≥ threshold (≤ for Bias, Toxicity)",
         "how": "Thresholds are in THRESHOLDS at the top of eval/deepeval_eval.py.",
     },
     "Average score": {
         "what": "Mean of one metric over the questions it was scored on. Questions where the metric does not apply "
-                "(e.g. retrieval metrics on unanswerable questions) or that errored are left out.",
+                "(e.g. Graph Consistency when the graph returned nothing) or that errored are left out.",
         "formula": "Σ scores ÷ number of questions scored",
         "how": "A component that returned nothing scores 0 for that question.",
     },
@@ -171,7 +198,7 @@ TERMS = {
     "Avg quality": {
         "what": "One number per question for ranking: the mean of all its metric scores, with lower-is-better "
                 "metrics flipped so higher is always better.",
-        "formula": "mean over metrics of q, q = score, or 1 − score for Hallucination/Bias/Toxicity",
+        "formula": "mean over metrics of q, q = score, or 1 − score for Bias/Toxicity",
         "how": "Used for 'Questions ranked, worst first'.",
     },
     "Change from graph": {
@@ -210,7 +237,8 @@ TERMS = {
         "what": "single-hop: one fact from one passage. multi-hop: facts from several passages joined. "
                 "aggregation: totals/counts over many records. unanswerable: not in the documents (tests refusal).",
         "formula": "",
-        "how": "Set per question in eval/dataset.json.",
+        "how": "Set per question in eval/dataset.json, which holds only the questions (id, type, question) and no "
+               "answers. Used only to group the results.",
     },
 }
 

@@ -9,6 +9,7 @@ what is still open. Setup and run commands are in the [README](../README.md#deep
 |---|---|
 | `eval/deepeval_eval.py` | Runs the pipeline for every question in `eval/dataset.json`, scores each component with DeepEval, prints a table + diagnosis, saves `.json`, `.md`, `.xlsx` and `.html` to `eval/results/` |
 | `eval/judge.py` | DeepEval judge on Azure OpenAI, configured from `.env` |
+| `eval/final_judge.py` | Final judge: one verdict per answer (correct / partially correct / incorrect), stored as the Accuracy metric |
 | `eval/to_excel.py` | Builds the Excel workbook from a results JSON (`python -m eval.to_excel [file]`) |
 | `eval/dashboard.py` | Builds an offline HTML dashboard from a results JSON (`python -m eval.dashboard [file]`) |
 | `eval/compare.py` | Compares the latest run of each setup: tabbed HTML dashboard + comparison workbook (`python -m eval.compare [files]`) |
@@ -19,21 +20,22 @@ Setups (`--mode`): **neo4j** = v1 (Neo4j vector + full-text chunk search, RRF, N
 **search** = Azure AI Search only, no graph (no graph components, no "Generation (no graph)", no graph health);
 **combined** = graphrag (Azure AI Search + Neo4j graph), the default and what earlier runs measured.
 
-Components and metrics (each question is run and scored **once** per evaluation):
+Components and metrics (each question is run and scored **once** per evaluation). **Reference-free:**
+`eval/dataset.json` holds only the questions (id, type, question); no reference answers, key facts or labels are
+used anywhere, so the same scoring works on real user questions.
 
 | Component | Metrics |
 |---|---|
-| Vector search (Azure AI Search hits only) | Contextual Precision, Recall, Relevancy; Key facts found (exact) |
-| Graph expansion (Neo4j facts + neighbor chunks) | Contextual Precision, Recall, Relevancy; Key facts found (exact) |
-| Graph: entity facts / neighbor chunks (each alone) | Contextual Recall, Relevancy (+ Key facts for entity facts) |
-| Full retrieval (everything the LLM sees) | Contextual Precision, Recall, Relevancy; Key facts found (exact) |
-| Generation | Faithfulness, Answer Relevancy, Hallucination, GEval Correctness, GEval Refusal (unanswerable only) |
-| Generation (no graph) | Faithfulness, GEval Correctness on an answer from search hits only (graph ablation) |
+| Vector search (Azure AI Search hits only) | Contextual Relevancy, Contextual Precision |
+| Graph expansion (Neo4j facts + neighbor chunks) | Contextual Relevancy, Contextual Precision |
+| Graph: entity facts / neighbor chunks (each alone) | Contextual Relevancy |
+| Full retrieval (everything the LLM sees) | Contextual Relevancy, Contextual Precision |
+| Generation | Faithfulness, Answer Relevancy, Citation Support, Graph Consistency (graph setups), Accuracy (final judge) |
+| Generation (no graph) | Faithfulness, Answer Relevancy, Accuracy on an answer from search hits only (graph ablation) |
 | Safety | Bias, Toxicity |
-| Neo4j graph health (Cypher, once per run) | counts, isolated entities, relation/entity types, duplicates, expected entities from `data/claims.csv` (skipped if the file is missing) |
+| Neo4j graph health (Cypher, once per run) | counts, isolated entities, relation/entity types, duplicates |
 
-Thresholds are in `THRESHOLDS` at the top of `eval/deepeval_eval.py`: 0.7 for everything, Hallucination <= 0.3,
-Bias/Toxicity <= 0.1.
+Thresholds are in `THRESHOLDS` at the top of `eval/deepeval_eval.py`: 0.7 for everything, Bias/Toxicity <= 0.1.
 
 ## Decisions and why
 
@@ -46,16 +48,33 @@ Bias/Toxicity <= 0.1.
     fact), not the newer `graphrag.query.context_pieces` (which puts all graph facts in one item).
   - Search and graph latency cannot be timed separately inside `retrieve()`. Search time = `retrieve(use_graph=False)`;
     graph time = `retrieve(use_graph=True)` minus that, so it is approximate (can show 0.0).
-- **Hallucination, Bias, Toxicity** are reported as violation rates (lower is better), as in classic DeepEval.
+- **Bias, Toxicity** are reported as violation rates (lower is better), as in classic DeepEval.
   DeepEval 4 scores them as 1 = clean; the original value is kept as `deepeval_score` in the JSON, and the judge's
   reason text quotes that original value.
-- **Retrieval metrics are skipped for unanswerable questions** (nothing to retrieve); Refusal is scored only for them.
+- **Accuracy comes from a final judge, not a reference.** It sees the question, answer, retrieved context and all
+  metric scores with reasons; it must work out the answer from the context first and treat the scores as hints
+  (LLMs anchor on numbers they are shown). Score 1 = correct, 0 = partially correct or incorrect. It is
+  judge-estimated: nothing checks the judge itself.
+- **Contextual Precision uses the generated answer as the expected output** (the idea behind RAGAS's no-reference
+  context precision), so no second framework is needed.
+- **Citation Support** = GEval support score × share of cited file names that were among the retrieved sources
+  (checked in code). Record IDs and "Knowledge graph facts" citations are left to the GEval part.
+- **Graph Consistency** measures agreement with the LLM-extracted graph, not absolute truth.
+- **All metrics run on every question**, including unanswerable ones; the final judge decides whether "not
+  available" was justified by the context. Such answers are flagged as declined and counted separately, because a
+  missed retrieval looks the same as data that does not exist when there is no reference.
+- **Contextual Precision is not scored when the answer uses none of the retrieved items** (DeepEval would return 0),
+  and for Vector search in graph setups it is judged against the no-graph answer, which was built from those hits.
 - **Contextual Precision is not used for the graph parts**: graph output comes back in arbitrary order, so a
   rank-based metric says little. It is kept for "Graph expansion" because the original spec asked for it.
 - **A component that returns nothing scores 0** with the reason "This component returned no context."
 - **A metric that errors is recorded** (`error` field, shown as ERROR) and left out of the averages; the run continues.
 
 ## Latest results (run `deepeval_20261217_183334`, 21 questions)
+
+These results (and the sections below up to the to-dos) are from the earlier **reference-based** metrics
+(Correctness, Contextual Recall, Hallucination, Refusal), which have since been removed. Keep them as history only;
+they are not comparable with reference-free runs.
 
 - Single-hop and multi-hop questions work well (correctness 0.93 and 0.76).
 - **Aggregation questions are the main failure** (correctness 0.22; all 5 worst questions). Totals and counts need

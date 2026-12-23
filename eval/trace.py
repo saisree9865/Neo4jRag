@@ -210,17 +210,14 @@ def main():
     ap.add_argument("--k", type=int, default=5, help="top-k chunks after fusion")
     ap.add_argument("--full", action="store_true", help="print full texts instead of previews")
     args = ap.parse_args()
-    question, ref = args.question, None
+    question = args.question
     if args.id:
         q = next(x for x in json.loads((HERE / "dataset.json").read_text(encoding="utf-8")) if x["id"] == args.id)
-        question, ref = q["question"], q["reference"]
+        question = q["question"]
     if not question:
         ap.error("give a question or --id")
 
     out = trace(question, args.k, args.full)
-    if ref:
-        out["reference"] = ref
-        print(f"\nREFERENCE ANSWER: {ref}")
     path = HERE / "results" / f"trace_{datetime.now():%Y%m%d_%H%M%S}_neo4j.json"
     write_cypher(path.with_suffix(".cypher"), question, *out.pop("_cypher"))
     path.write_text(json.dumps(out, indent=2, default=str), encoding="utf-8")

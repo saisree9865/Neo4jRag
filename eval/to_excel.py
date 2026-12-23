@@ -12,7 +12,7 @@ import pandas as pd
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from .deepeval_eval import HERE, LOWER_IS_BETTER, MODES, THRESHOLDS, passed, print_diagnosis, print_neo4j
+from .deepeval_eval import HERE, LOWER_IS_BETTER, MODES, THRESHOLDS, load_results, passed, print_diagnosis, print_neo4j
 from .glossary import GLOSSARY
 
 
@@ -20,12 +20,10 @@ GREEN, RED, GREY = (PatternFill("solid", fgColor=c) for c in ("C6EFCE", "FFC7CE"
 WRAP = Alignment(wrap_text=True, vertical="top")
 
 NEO4J_COLUMNS = [  # (component, metric) shown on the Neo4j sheet
-    ("Graph expansion", "Contextual Recall"), ("Graph expansion", "Contextual Relevancy"),
-    ("Graph: entity facts", "Contextual Recall"), ("Graph: entity facts", "Contextual Relevancy"),
-    ("Graph: neighbor chunks", "Contextual Recall"), ("Graph: neighbor chunks", "Contextual Relevancy"),
-    ("Vector search", "Key facts found (exact)"), ("Graph expansion", "Key facts found (exact)"),
-    ("Full retrieval", "Key facts found (exact)"),
-    ("Generation (no graph)", "Correctness"), ("Generation", "Correctness"),
+    ("Graph expansion", "Contextual Relevancy"), ("Graph expansion", "Contextual Precision"),
+    ("Graph: entity facts", "Contextual Relevancy"), ("Graph: neighbor chunks", "Contextual Relevancy"),
+    ("Generation", "Graph Consistency"),
+    ("Generation (no graph)", "Accuracy"), ("Generation", "Accuracy"),
     ("Generation (no graph)", "Faithfulness"), ("Generation", "Faithfulness"),
 ]
 
@@ -38,20 +36,15 @@ def health_table(health: dict) -> pd.DataFrame:
     rows = [{"check": k, "value": v} for k, v in health.get("counts", {}).items()]
     dupes = health.get("duplicate_entity_names", [])
     rows.append({"check": "duplicate entity names", "value": len(dupes), "details": ", ".join(dupes)})
-    for kind, e in health.get("expected_entities", {}).items():
-        rows.append({"check": f"{kind} entities from claims.csv found", "value": f"{e['found']}/{e['expected']}",
-                     "details": "missing: " + ", ".join(map(str, e["missing"])) if e["missing"] else ""})
     return pd.DataFrame(rows)
 
 
 def not_scored(metric: str, r: dict) -> str:
     if r.get("error"):
         return r["error"]
-    if metric == "Refusal":
-        return "Only scored for unanswerable questions."
-    if metric == "Key facts found (exact)":
-        return "This question has no gold key facts."
-    return "Not scored for unanswerable questions (nothing to retrieve)."
+    if metric == "Graph Consistency":
+        return "Only scored when the graph returned entity facts."
+    return "Not scored for this question."
 
 
 def write_by_question(ws, rows: list[dict], columns: list[tuple]):
@@ -99,7 +92,7 @@ def write_by_question(ws, rows: list[dict], columns: list[tuple]):
 
 
 def to_excel(path: Path) -> Path:
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = load_results(path)
     rows = data["rows"]
     scores = pd.DataFrame([{"id": r["id"], "type": r["type"], "question": r["question"], **s}
                            for r in rows for s in r["scores"]])
@@ -147,12 +140,18 @@ def to_excel(path: Path) -> Path:
     for c, m in NEO4J_COLUMNS:
         if f"{c} / {m}" in wide:
             neo4j[f"{c} / {m}"] = wide[f"{c} / {m}"]
-    if {"Generation / Correctness", "Generation (no graph) / Correctness"} <= set(wide):
-        neo4j["correctness change from graph"] = wide["Generation / Correctness"] - wide["Generation (no graph) / Correctness"]
+    if {"Generation / Accuracy", "Generation (no graph) / Accuracy"} <= set(wide):
+        neo4j["accuracy change from graph"] = wide["Generation / Accuracy"] - wide["Generation (no graph) / Accuracy"]
+
+    def verdict(r, component):
+        s = next((s for s in r.get("scores", []) if (s["component"], s["metric"]) == (component, "Accuracy")), {})
+        return s.get("verdict") or s.get("error")
 
     questions = pd.DataFrame([{
-        "id": r["id"], "type": r["type"], "question": r["question"], "reference": r["reference"],
-        "answer": r.get("answer"), "answer without graph": r.get("answer_no_graph"), "error": r.get("error"),
+        "id": r["id"], "type": r["type"], "question": r["question"],
+        "answer": r.get("answer"), "verdict": verdict(r, "Generation"),
+        "answer without graph": r.get("answer_no_graph"), "verdict without graph": verdict(r, "Generation (no graph)"),
+        "error": r.get("error"),
         **{f"latency {k} (s)": v for k, v in r.get("latency_s", {}).items()},
         "hits": r.get("n_hits"), "graph facts": r.get("n_graph_facts"), "neighbor chunks": r.get("n_neighbor_chunks"),
     } for r in rows])
@@ -198,7 +197,9 @@ def to_excel(path: Path) -> Path:
         pd.DataFrame({
             "setting": ["setup", "RAG model", "judge", "top-k", "questions", "note"],
             "value": [MODES[data.get("mode", "combined")], data["chat_model"], data["judge"], data["k"], len(rows),
-                      "Hallucination, Bias and Toxicity are shown as violation rates (lower is better). "
+                      "No reference answers are used. Accuracy is the final judge's verdict per answer (1 = correct, "
+                      "0 = partially correct or incorrect), so its average is the share of answers judged correct. "
+                      "Bias and Toxicity are shown as violation rates (lower is better). "
                       "Their reasons quote DeepEval's own score, where 1 = clean. Definitions: Glossary sheet."],
         }).to_excel(xl, sheet_name="Run", index=False)
         if findings is not None:
