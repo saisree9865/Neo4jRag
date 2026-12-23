@@ -70,7 +70,7 @@ Thresholds are in `THRESHOLDS` at the top of `eval/deepeval_eval.py`: 0.7 for ev
 - **A component that returns nothing scores 0** with the reason "This component returned no context."
 - **A metric that errors is recorded** (`error` field, shown as ERROR) and left out of the averages; the run continues.
 
-## Latest results (run `deepeval_20261217_183334`, 21 questions)
+## Results of 17 Dec (run `deepeval_20261217_183334`, 21 questions, reference-based)
 
 These results (and the sections below up to the to-dos) are from the earlier **reference-based** metrics
 (Correctness, Contextual Recall, Hallucination, Refusal), which have since been removed. Keep them as history only;
@@ -86,9 +86,9 @@ they are not comparable with reference-free runs.
   59 entity types (5 differ only by case): extraction has no fixed schema.
 - Refusal 0.93, Bias/Toxicity 0, latency ~7 s per question (generation slowest).
 
-Full detail: `eval/results/deepeval_20261217_183334.xlsx` / `.html` / `.md`.
+Full detail: `eval/results/deepeval_20261217_183334.xlsx` / `.html` / `.md` (removed from the repo; in git history before the 23 Dec clean-up).
 
-## Three setups compared (`deepeval_20261218_071940_comparison`, 21 questions each)
+## Three setups compared (`deepeval_20261218_071940_comparison`, 21 questions each; in git history)
 
 All three stores held the same 7 documents / 42 chunks (v1's graph: 204 entities, graphrag's: 190, separate ingests).
 
@@ -146,7 +146,7 @@ All three stores held the same 7 documents / 42 chunks (v1's graph: 204 entities
   links; documents, chunks and indexes untouched), so Neo4j only and Combined use the same graph and differ only in how
   they find the first chunks. The v1 graph was chosen because it had a "Denied" status node, no isolated entities and
   the larger measured answer gain. Combined results before 21 Dec used the old graphrag graph.
-- **Results of the re-run** (all 3 setups, Sonnet judge, shared graph): `eval/results/deepeval_20261221_*`.
+- **Results of the re-run** (all 3 setups, Sonnet judge, shared graph): `eval/results/deepeval_20261221_*` (in git history). Current results for all 7 setups: `MY_DEMO.html`.
   Correctness Neo4j only 0.58, Azure AI Search only 0.57, Combined 0.59; multi-hop 0.85 / 0.72 / 0.83.
 - **`eval/trace.py`** traces one question through the Neo4j only setup step by step (`python -m eval.trace --id q19`),
   and **`eval/METRICS.md`** lists every metric and term, generated from `eval/glossary.py`.
