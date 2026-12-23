@@ -3,6 +3,7 @@
 Reads NEO4J_PASSWORDV1 and NEO4J_DATABASEV1 from .env. NEO4J_URIV1 and NEO4J_USERV1 are optional: on Aura Free the
 user and database are both the instance ID and the URI is neo4j+s://<id>.databases.neo4j.io, so they default to that.
 """
+import logging
 import os
 
 import certifi
@@ -10,6 +11,9 @@ from dotenv import load_dotenv
 from neo4j import GraphDatabase, TrustCustomCAs
 
 load_dotenv()
+
+# Aura flags the v1 search procedures as deprecated (they still work); keep the console readable
+logging.getLogger("neo4j.notifications").setLevel(logging.ERROR)
 
 NEO4J_DB = os.environ["NEO4J_DATABASEV1"]
 _URI = os.getenv("NEO4J_URIV1") or f"neo4j+s://{NEO4J_DB}.databases.neo4j.io"
