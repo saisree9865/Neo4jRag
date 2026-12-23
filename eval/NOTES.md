@@ -148,5 +148,4 @@ All three stores held the same 7 documents / 42 chunks (v1's graph: 204 entities
   the larger measured answer gain. Combined results before 21 Dec used the old graphrag graph.
 - **Results of the re-run** (all 3 setups, Sonnet judge, shared graph): `eval/results/deepeval_20261221_*` (in git history). Current results for all 7 setups: `MY_DEMO.html`.
   Correctness Neo4j only 0.58, Azure AI Search only 0.57, Combined 0.59; multi-hop 0.85 / 0.72 / 0.83.
-- **`eval/trace.py`** traces one question through the Neo4j only setup step by step (`python -m eval.trace --id q19`),
-  and **`eval/METRICS.md`** lists every metric and term, generated from `eval/glossary.py`.
+- **`eval/METRICS.md`** lists every metric and term, generated from `eval/glossary.py`.
