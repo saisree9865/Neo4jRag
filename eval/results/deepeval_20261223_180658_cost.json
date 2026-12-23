@@ -1,0 +1,517 @@
+{
+  "chat_model": "gpt-5.6-sol",
+  "embedding_model": "text-embedding-3-small",
+  "k": 5,
+  "setups": {
+    "neo4j": [
+      {
+        "id": "q1",
+        "type": "single-hop",
+        "embedding": 13,
+        "chat_input": 3571,
+        "chat_output": 34,
+        "reasoning": 0
+      },
+      {
+        "id": "q2",
+        "type": "single-hop",
+        "embedding": 14,
+        "chat_input": 4273,
+        "chat_output": 47,
+        "reasoning": 0
+      },
+      {
+        "id": "q3",
+        "type": "single-hop",
+        "embedding": 11,
+        "chat_input": 2126,
+        "chat_output": 25,
+        "reasoning": 0
+      },
+      {
+        "id": "q4",
+        "type": "aggregation",
+        "embedding": 8,
+        "chat_input": 4138,
+        "chat_output": 121,
+        "reasoning": 67
+      },
+      {
+        "id": "q5",
+        "type": "aggregation",
+        "embedding": 13,
+        "chat_input": 3424,
+        "chat_output": 120,
+        "reasoning": 48
+      },
+      {
+        "id": "q6",
+        "type": "aggregation",
+        "embedding": 6,
+        "chat_input": 3258,
+        "chat_output": 139,
+        "reasoning": 72
+      },
+      {
+        "id": "q7",
+        "type": "aggregation",
+        "embedding": 8,
+        "chat_input": 3344,
+        "chat_output": 72,
+        "reasoning": 29
+      },
+      {
+        "id": "q8",
+        "type": "aggregation",
+        "embedding": 10,
+        "chat_input": 3430,
+        "chat_output": 162,
+        "reasoning": 64
+      },
+      {
+        "id": "q9",
+        "type": "aggregation",
+        "embedding": 9,
+        "chat_input": 2795,
+        "chat_output": 82,
+        "reasoning": 22
+      },
+      {
+        "id": "q10",
+        "type": "aggregation",
+        "embedding": 7,
+        "chat_input": 3414,
+        "chat_output": 105,
+        "reasoning": 39
+      },
+      {
+        "id": "q11",
+        "type": "aggregation",
+        "embedding": 8,
+        "chat_input": 3198,
+        "chat_output": 158,
+        "reasoning": 88
+      },
+      {
+        "id": "q12",
+        "type": "aggregation",
+        "embedding": 9,
+        "chat_input": 3452,
+        "chat_output": 88,
+        "reasoning": 33
+      },
+      {
+        "id": "q13",
+        "type": "aggregation",
+        "embedding": 5,
+        "chat_input": 3763,
+        "chat_output": 104,
+        "reasoning": 0
+      },
+      {
+        "id": "q14",
+        "type": "multi-hop",
+        "embedding": 20,
+        "chat_input": 3591,
+        "chat_output": 59,
+        "reasoning": 0
+      },
+      {
+        "id": "q15",
+        "type": "multi-hop",
+        "embedding": 15,
+        "chat_input": 3487,
+        "chat_output": 186,
+        "reasoning": 52
+      },
+      {
+        "id": "q16",
+        "type": "multi-hop",
+        "embedding": 16,
+        "chat_input": 3719,
+        "chat_output": 161,
+        "reasoning": 51
+      },
+      {
+        "id": "q17",
+        "type": "multi-hop",
+        "embedding": 12,
+        "chat_input": 4059,
+        "chat_output": 115,
+        "reasoning": 45
+      },
+      {
+        "id": "q18",
+        "type": "multi-hop",
+        "embedding": 27,
+        "chat_input": 3354,
+        "chat_output": 87,
+        "reasoning": 0
+      },
+      {
+        "id": "q19",
+        "type": "multi-hop",
+        "embedding": 12,
+        "chat_input": 3940,
+        "chat_output": 376,
+        "reasoning": 283
+      },
+      {
+        "id": "q20",
+        "type": "unanswerable",
+        "embedding": 8,
+        "chat_input": 3521,
+        "chat_output": 15,
+        "reasoning": 0
+      },
+      {
+        "id": "q21",
+        "type": "unanswerable",
+        "embedding": 9,
+        "chat_input": 3259,
+        "chat_output": 43,
+        "reasoning": 0
+      }
+    ],
+    "search": [
+      {
+        "id": "q1",
+        "type": "single-hop",
+        "embedding": 13,
+        "chat_input": 610,
+        "chat_output": 34,
+        "reasoning": 0
+      },
+      {
+        "id": "q2",
+        "type": "single-hop",
+        "embedding": 14,
+        "chat_input": 616,
+        "chat_output": 47,
+        "reasoning": 0
+      },
+      {
+        "id": "q3",
+        "type": "single-hop",
+        "embedding": 11,
+        "chat_input": 528,
+        "chat_output": 25,
+        "reasoning": 0
+      },
+      {
+        "id": "q4",
+        "type": "aggregation",
+        "embedding": 8,
+        "chat_input": 659,
+        "chat_output": 21,
+        "reasoning": 0
+      },
+      {
+        "id": "q5",
+        "type": "aggregation",
+        "embedding": 13,
+        "chat_input": 713,
+        "chat_output": 40,
+        "reasoning": 0
+      },
+      {
+        "id": "q6",
+        "type": "aggregation",
+        "embedding": 6,
+        "chat_input": 708,
+        "chat_output": 70,
+        "reasoning": 0
+      },
+      {
+        "id": "q7",
+        "type": "aggregation",
+        "embedding": 8,
+        "chat_input": 733,
+        "chat_output": 33,
+        "reasoning": 0
+      },
+      {
+        "id": "q8",
+        "type": "aggregation",
+        "embedding": 10,
+        "chat_input": 750,
+        "chat_output": 56,
+        "reasoning": 20
+      },
+      {
+        "id": "q9",
+        "type": "aggregation",
+        "embedding": 9,
+        "chat_input": 575,
+        "chat_output": 189,
+        "reasoning": 60
+      },
+      {
+        "id": "q10",
+        "type": "aggregation",
+        "embedding": 7,
+        "chat_input": 655,
+        "chat_output": 33,
+        "reasoning": 0
+      },
+      {
+        "id": "q11",
+        "type": "aggregation",
+        "embedding": 8,
+        "chat_input": 562,
+        "chat_output": 65,
+        "reasoning": 24
+      },
+      {
+        "id": "q12",
+        "type": "aggregation",
+        "embedding": 9,
+        "chat_input": 735,
+        "chat_output": 75,
+        "reasoning": 32
+      },
+      {
+        "id": "q13",
+        "type": "aggregation",
+        "embedding": 5,
+        "chat_input": 631,
+        "chat_output": 100,
+        "reasoning": 0
+      },
+      {
+        "id": "q14",
+        "type": "multi-hop",
+        "embedding": 20,
+        "chat_input": 720,
+        "chat_output": 49,
+        "reasoning": 0
+      },
+      {
+        "id": "q15",
+        "type": "multi-hop",
+        "embedding": 15,
+        "chat_input": 715,
+        "chat_output": 161,
+        "reasoning": 36
+      },
+      {
+        "id": "q16",
+        "type": "multi-hop",
+        "embedding": 16,
+        "chat_input": 621,
+        "chat_output": 135,
+        "reasoning": 28
+      },
+      {
+        "id": "q17",
+        "type": "multi-hop",
+        "embedding": 12,
+        "chat_input": 599,
+        "chat_output": 43,
+        "reasoning": 0
+      },
+      {
+        "id": "q18",
+        "type": "multi-hop",
+        "embedding": 27,
+        "chat_input": 661,
+        "chat_output": 76,
+        "reasoning": 0
+      },
+      {
+        "id": "q19",
+        "type": "multi-hop",
+        "embedding": 12,
+        "chat_input": 660,
+        "chat_output": 78,
+        "reasoning": 0
+      },
+      {
+        "id": "q20",
+        "type": "unanswerable",
+        "embedding": 8,
+        "chat_input": 834,
+        "chat_output": 15,
+        "reasoning": 0
+      },
+      {
+        "id": "q21",
+        "type": "unanswerable",
+        "embedding": 9,
+        "chat_input": 596,
+        "chat_output": 44,
+        "reasoning": 0
+      }
+    ],
+    "combined": [
+      {
+        "id": "q1",
+        "type": "single-hop",
+        "embedding": 13,
+        "chat_input": 3796,
+        "chat_output": 36,
+        "reasoning": 0
+      },
+      {
+        "id": "q2",
+        "type": "single-hop",
+        "embedding": 14,
+        "chat_input": 4279,
+        "chat_output": 47,
+        "reasoning": 0
+      },
+      {
+        "id": "q3",
+        "type": "single-hop",
+        "embedding": 11,
+        "chat_input": 2648,
+        "chat_output": 25,
+        "reasoning": 0
+      },
+      {
+        "id": "q4",
+        "type": "aggregation",
+        "embedding": 8,
+        "chat_input": 4012,
+        "chat_output": 225,
+        "reasoning": 166
+      },
+      {
+        "id": "q5",
+        "type": "aggregation",
+        "embedding": 13,
+        "chat_input": 3498,
+        "chat_output": 122,
+        "reasoning": 54
+      },
+      {
+        "id": "q6",
+        "type": "aggregation",
+        "embedding": 6,
+        "chat_input": 3370,
+        "chat_output": 72,
+        "reasoning": 0
+      },
+      {
+        "id": "q7",
+        "type": "aggregation",
+        "embedding": 8,
+        "chat_input": 3708,
+        "chat_output": 81,
+        "reasoning": 18
+      },
+      {
+        "id": "q8",
+        "type": "aggregation",
+        "embedding": 10,
+        "chat_input": 3688,
+        "chat_output": 67,
+        "reasoning": 31
+      },
+      {
+        "id": "q9",
+        "type": "aggregation",
+        "embedding": 9,
+        "chat_input": 2799,
+        "chat_output": 109,
+        "reasoning": 39
+      },
+      {
+        "id": "q10",
+        "type": "aggregation",
+        "embedding": 7,
+        "chat_input": 3082,
+        "chat_output": 94,
+        "reasoning": 34
+      },
+      {
+        "id": "q11",
+        "type": "aggregation",
+        "embedding": 8,
+        "chat_input": 3209,
+        "chat_output": 112,
+        "reasoning": 39
+      },
+      {
+        "id": "q12",
+        "type": "aggregation",
+        "embedding": 9,
+        "chat_input": 3387,
+        "chat_output": 105,
+        "reasoning": 50
+      },
+      {
+        "id": "q13",
+        "type": "aggregation",
+        "embedding": 5,
+        "chat_input": 3604,
+        "chat_output": 100,
+        "reasoning": 0
+      },
+      {
+        "id": "q14",
+        "type": "multi-hop",
+        "embedding": 20,
+        "chat_input": 3585,
+        "chat_output": 59,
+        "reasoning": 0
+      },
+      {
+        "id": "q15",
+        "type": "multi-hop",
+        "embedding": 15,
+        "chat_input": 3604,
+        "chat_output": 202,
+        "reasoning": 68
+      },
+      {
+        "id": "q16",
+        "type": "multi-hop",
+        "embedding": 16,
+        "chat_input": 3719,
+        "chat_output": 161,
+        "reasoning": 51
+      },
+      {
+        "id": "q17",
+        "type": "multi-hop",
+        "embedding": 12,
+        "chat_input": 4052,
+        "chat_output": 107,
+        "reasoning": 36
+      },
+      {
+        "id": "q18",
+        "type": "multi-hop",
+        "embedding": 27,
+        "chat_input": 3322,
+        "chat_output": 83,
+        "reasoning": 0
+      },
+      {
+        "id": "q19",
+        "type": "multi-hop",
+        "embedding": 12,
+        "chat_input": 3330,
+        "chat_output": 130,
+        "reasoning": 42
+      },
+      {
+        "id": "q20",
+        "type": "unanswerable",
+        "embedding": 8,
+        "chat_input": 3522,
+        "chat_output": 25,
+        "reasoning": 0
+      },
+      {
+        "id": "q21",
+        "type": "unanswerable",
+        "embedding": 9,
+        "chat_input": 3262,
+        "chat_output": 57,
+        "reasoning": 0
+      }
+    ]
+  }
+}
