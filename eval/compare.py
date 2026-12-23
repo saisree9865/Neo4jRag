@@ -15,27 +15,27 @@ from openpyxl.styles import Font
 
 from .dashboard import BY_TYPE_COLUMNS, TYPE_ORDER, build_data, cell, render_html
 from .cost import cost_usd, prices
-from .deepeval_eval import HERE, LOWER_IS_BETTER, MODES, THRESHOLDS, passed
+from .deepeval_eval import HERE, LOWER_IS_BETTER, MODES, THRESHOLDS, load_results, passed
 from .to_excel import GREEN, RED, WRAP, glossary_table, size_glossary
 
-SHORT = {"neo4j": ("Neo4j only", "N"), "search": ("Search only", "S"), "combined": ("Combined", "C")}
+SHORT = {"neo4j": ("Neo4j only", "N"), "search": ("Search only", "S"), "combined": ("Combined", "C"),
+         "onto_neo4j": ("Domain onto, Neo4j", "DN"), "onto_hybrid": ("Domain onto, hybrid", "DH"),
+         "common_neo4j": ("Common onto, Neo4j", "CN"), "common_hybrid": ("Common onto, hybrid", "CH")}
 KPIS = [  # (label, glossary term, component, metric)
-    ("Answer correctness", "Correctness", "Generation", "Correctness"),
+    ("Accuracy (judge-estimated)", "Accuracy", "Generation", "Accuracy"),
     ("Faithfulness", "Faithfulness", "Generation", "Faithfulness"),
     ("Answer relevancy", "Answer Relevancy", "Generation", "Answer Relevancy"),
-    ("Hallucination", "Hallucination", "Generation", "Hallucination"),
-    ("Refusal on unanswerable", "Refusal", "Generation", "Refusal"),
-    ("Retrieval recall (everything the LLM sees)", "Full retrieval", "Full retrieval", "Contextual Recall"),
-    ("Retrieval precision (everything the LLM sees)", "Full retrieval", "Full retrieval", "Contextual Precision"),
+    ("Citation support", "Citation Support", "Generation", "Citation Support"),
+    ("Graph consistency", "Graph Consistency", "Generation", "Graph Consistency"),
     ("Retrieval relevancy (everything the LLM sees)", "Full retrieval", "Full retrieval", "Contextual Relevancy"),
-    ("Key facts found (everything the LLM sees)", "Key facts found (exact)", "Full retrieval", "Key facts found (exact)"),
-    ("Chunk search recall", "Vector search", "Vector search", "Contextual Recall"),
+    ("Retrieval precision (everything the LLM sees)", "Full retrieval", "Full retrieval", "Contextual Precision"),
+    ("Chunk search relevancy", "Vector search", "Vector search", "Contextual Relevancy"),
     ("Chunk search precision", "Vector search", "Vector search", "Contextual Precision"),
 ]
 QUESTION_COLUMNS = [  # (label, glossary term, component, metric); component None = average quality
-    ("Correctness", "Correctness", "Generation", "Correctness"),
+    ("Accuracy", "Accuracy", "Generation", "Accuracy"),
     ("Faithfulness", "Faithfulness", "Generation", "Faithfulness"),
-    ("Retrieval recall", "Contextual Recall", "Full retrieval", "Contextual Recall"),
+    ("Retrieval relevancy", "Contextual Relevancy", "Full retrieval", "Contextual Relevancy"),
     ("Avg quality", "Avg quality", None, None),
 ]
 NO_GRAPH_NOTE = "no graph: same as chunk search"
@@ -48,7 +48,7 @@ class Run:
 
     def __init__(self, path: Path):
         self.path = path
-        self.data = json.loads(path.read_text(encoding="utf-8"))
+        self.data = load_results(path)
         self.mode = self.data.get("mode", "combined")
         self.label = MODES[self.mode]
         self.rows = [r for r in self.data["rows"] if r.get("scores")]
@@ -181,17 +181,18 @@ def compare_data(runs: list[Run], cost: dict | None = None) -> dict:
         row_cells = []
         for _, _, c, m in QUESTION_COLUMNS:
             if c is None:  # coloured on the same 0.7 scale as the other quality metrics
-                row_cells.append([cell("Correctness", run.quality(qid)) for run in runs])
+                row_cells.append([cell("Faithfulness", run.quality(qid)) for run in runs])
             else:
                 row_cells.append(cells(c, m, [qid]))
-        answers, reasons = [], []
+        answers, reasons, verdicts = [], [], []
         for run in runs:
             rr = next((x for x in run.rows if x["id"] == qid), {})
             answers.append(" ".join((rr.get("answer") or "").split()) or None)
-            s = next((s for s in rr.get("scores", []) if (s["component"], s["metric"]) == ("Generation", "Correctness")), {})
+            s = next((s for s in rr.get("scores", []) if (s["component"], s["metric"]) == ("Generation", "Accuracy")), {})
             reasons.append(s.get("reason"))
-        questions["rows"].append({"id": qid, "type": r["type"], "q": r["question"], "reference": r["reference"],
-                                  "cells": row_cells, "answers": answers, "reasons": reasons})
+            verdicts.append(s.get("verdict"))
+        questions["rows"].append({"id": qid, "type": r["type"], "q": r["question"],
+                                  "cells": row_cells, "answers": answers, "reasons": reasons, "verdicts": verdicts})
 
     health_runs = [i for i, run in enumerate(runs) if (run.data.get("graph_health") or {}).get("counts")]
     checks = list(dict.fromkeys(k for i in health_runs for k in runs[i].data["graph_health"]["counts"]))
@@ -225,8 +226,8 @@ def findings(runs, metrics, kpis, by_type, latencies, totals, costs=None) -> lis
     for k in kpis:
         if k.get("unit") or sum(v is not None for v in k["values"]) < 2:
             continue
-        if k["label"] in ("Answer correctness", "Faithfulness", "Hallucination", "Refusal on unanswerable",
-                          "Retrieval recall (everything the LLM sees)"):
+        if k["label"] in ("Accuracy (judge-estimated)", "Faithfulness", "Citation support",
+                          "Retrieval relevancy (everything the LLM sees)"):
             have = sorted(v for v in k["values"] if v is not None)
             clear = have[-1] - have[-2] >= NOISE if not k["lower"] else have[1] - have[0] >= NOISE
             lead = f"best: {names[k['best']]}" if clear and k["best"] is not None else f"no clear winner, within {NOISE}"
@@ -237,18 +238,18 @@ def findings(runs, metrics, kpis, by_type, latencies, totals, costs=None) -> lis
         return None if i is None else runs[i].mean(component, metric)[0]
 
     # Chunk search engine: Neo4j indexes vs Azure AI Search (the search-only run is pure Azure AI Search)
-    n_r, a_r = val("neo4j", "Vector search", "Contextual Recall"), val("search", "Vector search", "Contextual Recall")
+    n_r, a_r = val("neo4j", "Vector search", "Contextual Relevancy"), val("search", "Vector search", "Contextual Relevancy")
     n_p, a_p = val("neo4j", "Vector search", "Contextual Precision"), val("search", "Vector search", "Contextual Precision")
     if None not in (n_r, a_r):
-        lines.append(f"Chunk search alone, Neo4j vector + full-text vs Azure AI Search: recall {n_r:.2f} vs {a_r:.2f}"
+        lines.append(f"Chunk search alone, Neo4j vector + full-text vs Azure AI Search: relevancy {n_r:.2f} vs {a_r:.2f}"
                      + (f", precision {n_p:.2f} vs {a_p:.2f}" if None not in (n_p, a_p) else "") + ".")
 
     # What the graph adds on top of Azure AI Search
-    c_comb, c_search = val("combined", "Generation", "Correctness"), val("search", "Generation", "Correctness")
+    c_comb, c_search = val("combined", "Generation", "Accuracy"), val("search", "Generation", "Accuracy")
     if None not in (c_comb, c_search):
         d = c_comb - c_search
         verdict = "helps" if d >= NOISE else "hurts" if d <= -NOISE else "makes little difference"
-        lines.append(f"Adding the Neo4j graph to Azure AI Search {verdict}: correctness {c_search:.2f} -> {c_comb:.2f} "
+        lines.append(f"Adding the Neo4j graph to Azure AI Search {verdict}: accuracy {c_search:.2f} -> {c_comb:.2f} "
                      f"({d:+.2f}).")
     rel_comb, rel_search = val("combined", "Full retrieval", "Contextual Relevancy"), val("search", "Full retrieval", "Contextual Relevancy")
     if None not in (rel_comb, rel_search):
@@ -257,17 +258,17 @@ def findings(runs, metrics, kpis, by_type, latencies, totals, costs=None) -> lis
 
     # Per question type: which setup answers best
     for row in by_type["rows"][1:]:
-        ci = next((i for i, x in enumerate(by_type["columns"]) if x["label"] == "Correctness"), None)
+        ci = next((i for i, x in enumerate(by_type["columns"]) if x["label"] == "Accuracy"), None)
         if ci is None:
             break
         values = [x["v"] for x in row["cells"][ci]]
         if sum(v is not None for v in values) >= 2:
-            lines.append(f"{row['type']} ({row['n']} questions), correctness: {ranked(values, False)}.")
+            lines.append(f"{row['type']} ({row['n']} questions), accuracy: {ranked(values, False)}.")
 
     # Azure AI Search only and Combined run the same chunk search, so any gap there is judge noise
-    s_r, c_r = val("search", "Vector search", "Contextual Recall"), val("combined", "Vector search", "Contextual Recall")
+    s_r, c_r = val("search", "Vector search", "Contextual Relevancy"), val("combined", "Vector search", "Contextual Relevancy")
     if None not in (s_r, c_r):
-        lines.append(f"Noise check: Azure AI Search only and Combined use the same chunk search, yet its recall was "
+        lines.append(f"Noise check: Azure AI Search only and Combined use the same chunk search, yet its relevancy was "
                      f"judged {s_r:.2f} vs {c_r:.2f}. Gaps of that size between setups are not meaningful.")
 
     if sum(t is not None for t in totals) >= 2:
@@ -286,12 +287,14 @@ def latest_cost() -> dict | None:
 
 
 def latest_runs() -> list[Path]:
-    """Newest results JSON of each setup (file names sort by timestamp)."""
+    """Newest reference-free results JSON of each setup (file names sort by timestamp)."""
     found = {}
     for p in sorted((HERE / "results").glob("deepeval_*.json")):
         if p.stem.endswith(("_findings", "_cost")):  # not evaluation results
             continue
-        found[json.loads(p.read_text(encoding="utf-8")).get("mode", "combined")] = p
+        data = json.loads(p.read_text(encoding="utf-8"))
+        if data.get("reference_free"):  # older runs used reference-based metrics that no longer exist
+            found[data.get("mode", "combined")] = p
     return [found[m] for m in MODES if m in found]
 
 
@@ -317,9 +320,9 @@ def write_excel(c: dict, runs: list[Run], out: Path) -> Path:
                                   **{n: v["v"] for n, v in zip(names, row["cells"][ci])}}
                                  for row in c["by_type"]["rows"] for ci, col in enumerate(c["by_type"]["columns"])]),
         "Per question": pd.DataFrame([{"id": q["id"], "type": q["type"], "question": q["q"],
-                                       "reference": q["reference"],
                                        **{f"{n}: {col['label']}": q["cells"][ci][ri]["v"]
                                           for ci, col in enumerate(c["questions"]["columns"]) for ri, n in enumerate(names)},
+                                       **{f"{n}: verdict": v for n, v in zip(names, q["verdicts"])},
                                        **{f"{n}: answer": a for n, a in zip(names, q["answers"])}}
                                       for q in c["questions"]["rows"]]),
         "Latency": pd.DataFrame([{"setup": n, **{f"{k} (s)": v for k, v in x.items()}} for n, x in zip(names, c["latency"])]),

@@ -10,23 +10,22 @@ from pathlib import Path
 
 import pandas as pd
 
-from .deepeval_eval import HERE, LOWER_IS_BETTER, MODES, THRESHOLDS, passed, print_diagnosis, print_neo4j
+from .deepeval_eval import HERE, LOWER_IS_BETTER, MODES, THRESHOLDS, load_results, passed, print_diagnosis, print_neo4j
 from .glossary import GLOSSARY
 
 TYPE_ORDER = ["single-hop", "multi-hop", "aggregation", "unanswerable"]
 RETRIEVAL = ["Vector search", "Graph expansion", "Graph: entity facts", "Graph: neighbor chunks", "Full retrieval"]
-RETRIEVAL_METRICS = ["Contextual Recall", "Contextual Precision", "Contextual Relevancy", "Key facts found (exact)"]
+RETRIEVAL_METRICS = ["Contextual Relevancy", "Contextual Precision"]
 BY_TYPE_COLUMNS = [
-    ("Vector search", "Contextual Recall", "Search recall"),
-    ("Graph expansion", "Contextual Recall", "Graph recall"),
-    ("Graph: entity facts", "Contextual Recall", "Entity facts recall"),
-    ("Full retrieval", "Contextual Recall", "Full recall"),
+    ("Vector search", "Contextual Relevancy", "Search relevancy"),
+    ("Graph expansion", "Contextual Relevancy", "Graph relevancy"),
+    ("Full retrieval", "Contextual Relevancy", "Full relevancy"),
     ("Generation", "Faithfulness", "Faithfulness"),
     ("Generation", "Answer Relevancy", "Answer relevancy"),
-    ("Generation (no graph)", "Correctness", "Correctness (no graph)"),
-    ("Generation", "Correctness", "Correctness"),
-    ("Generation", "Hallucination", "Hallucination"),
-    ("Generation", "Refusal", "Refusal"),
+    ("Generation", "Citation Support", "Citation support"),
+    ("Generation", "Graph Consistency", "Graph consistency"),
+    ("Generation (no graph)", "Accuracy", "Accuracy (no graph)"),
+    ("Generation", "Accuracy", "Accuracy"),
 ]
 
 
@@ -46,7 +45,7 @@ def cell(metric: str, value) -> dict:
 
 
 def build_data(path: Path) -> dict:
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = load_results(path)
     rows = [r for r in data["rows"] if r.get("scores")]
     scores = pd.DataFrame([{"id": r["id"], "type": r["type"], **s} for r in rows for s in r["scores"]])
     scores["result"] = ["ERROR" if pd.isna(v) else "PASS" if passed(m, v) else "FAIL"
@@ -72,7 +71,7 @@ def build_data(path: Path) -> dict:
     groups = [("All questions", [r["id"] for r in rows])] + \
              [(t, [r["id"] for r in rows if r["type"] == t]) for t in types]
     compare = [{"group": g, "n": len(ids),
-                "correctness": [mean_for(ids, "Generation (no graph)", "Correctness"), mean_for(ids, "Generation", "Correctness")],
+                "accuracy": [mean_for(ids, "Generation (no graph)", "Accuracy"), mean_for(ids, "Generation", "Accuracy")],
                 "faithfulness": [mean_for(ids, "Generation (no graph)", "Faithfulness"), mean_for(ids, "Generation", "Faithfulness")]}
                for g, ids in groups]
 
@@ -127,17 +126,21 @@ def build_data(path: Path) -> dict:
     findings_file = path.with_name(path.stem + "_findings.json")
     notes = json.loads(findings_file.read_text(encoding="utf-8")) if findings_file.exists() else {}
 
-    c_with, c_without = get("Generation", "Correctness"), get("Generation (no graph)", "Correctness")
-    r_full, r_vec = get("Full retrieval", "Contextual Recall"), get("Vector search", "Contextual Recall")
+    a_with, a_without = get("Generation", "Accuracy"), get("Generation (no graph)", "Accuracy")
+    rel_full, rel_vec = get("Full retrieval", "Contextual Relevancy"), get("Vector search", "Contextual Relevancy")
     has_graph = any(c.startswith("Graph") for c in order)
+    verdicts = data.get("verdicts", {}).get("Generation")
     kpis = [
-        {"label": "Answer correctness", "term": "Correctness", "value": c_with,
-         "delta": None if c_with is None or c_without is None else c_with - c_without, "vs": "vs. no graph"},
+        {"label": "Accuracy (judge-estimated)", "term": "Accuracy", "value": a_with,
+         "delta": None if a_with is None or a_without is None else a_with - a_without, "vs": "vs. no graph",
+         "note": verdicts and f"{verdicts['correct']} correct · {verdicts['partially correct']} partial · "
+                              f"{verdicts['incorrect']} incorrect"
+                              + (f" · {verdicts['declined']} declined" if verdicts.get("declined") else "")},
         {"label": "Faithfulness", "term": "Faithfulness", "value": get("Generation", "Faithfulness")},
-        {"label": "Retrieval recall (search + graph)" if has_graph else "Retrieval recall (search only)",
-         "term": "Contextual Recall", "value": r_full if has_graph else r_vec,
-         "delta": None if r_full is None or r_vec is None else r_full - r_vec, "vs": "vs. search only"},
-        {"label": "Refusal on unanswerable", "term": "Refusal", "value": get("Generation", "Refusal")},
+        {"label": "Context relevancy (search + graph)" if has_graph else "Context relevancy (search only)",
+         "term": "Contextual Relevancy", "value": rel_full if has_graph else rel_vec,
+         "delta": None if rel_full is None or rel_vec is None else rel_full - rel_vec, "vs": "vs. search only"},
+        {"label": "Citation support", "term": "Citation Support", "value": get("Generation", "Citation Support")},
         {"label": "Metrics passing", "term": "Threshold and PASS/FAIL",
          "text": f"{sum(m['pass'] for m in metrics)} of {len(metrics)}"},
         {"label": "Avg latency per question", "term": "Latency", "text": f"{lat.sum():.1f} s" if not lat.empty else "n/a"},
@@ -179,7 +182,7 @@ TEMPLATE = r"""<!doctype html>
   --page: #f9f9f7; --surface-1: #fcfcfb;
   --text-primary: #0b0b0b; --text-secondary: #52514e; --text-muted: #898781;
   --grid: #e1e0d9; --axis: #c3c2b7; --border: rgba(11,11,11,0.10);
-  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a;
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #8a5cd1; --s5: #c2407f; --s6: #a07a14; --s7: #5f6b7a;
   --seq-light: #86b6ef; --seq-track: #cde2fb; --seq-dark: #1c5cab;
   --div-pos: #2a78d6; --div-neg: #e34948; --div-mid: #f0efec; --on-strong: #ffffff;
   --good: #0ca30c; --critical: #d03b3b; --delta-good: #006300;
@@ -190,7 +193,7 @@ TEMPLATE = r"""<!doctype html>
     --page: #0d0d0d; --surface-1: #1a1a19;
     --text-primary: #f0efec; --text-secondary: #c3c2b7; --text-muted: #898781;
     --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10);
-    --s1: #3987e5; --s2: #d95926; --s3: #199e70;
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #9d77e0; --s5: #d9609a; --s6: #c49a2e; --s7: #8d98a6;
     --seq-light: #5598e7; --seq-track: #184f95; --seq-dark: #9ec5f4;
     --div-pos: #3987e5; --div-neg: #e66767; --div-mid: #383835; --on-strong: #0b0b0b;
     --delta-good: #0ca30c;
@@ -201,7 +204,7 @@ TEMPLATE = r"""<!doctype html>
   --page: #0d0d0d; --surface-1: #1a1a19;
   --text-primary: #f0efec; --text-secondary: #c3c2b7; --text-muted: #898781;
   --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10);
-  --s1: #3987e5; --s2: #d95926; --s3: #199e70;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #9d77e0; --s5: #d9609a; --s6: #c49a2e; --s7: #8d98a6;
   --seq-light: #5598e7; --seq-track: #184f95; --seq-dark: #9ec5f4;
   --div-pos: #3987e5; --div-neg: #e66767; --div-mid: #383835; --on-strong: #0b0b0b;
   --delta-good: #0ca30c;
@@ -226,6 +229,7 @@ button.theme { font: inherit; color: var(--text-primary); background: var(--surf
 .kpi .value { font-size: 30px; font-weight: 600; margin-top: 2px; }
 .kpi .delta { font-size: 13px; color: var(--text-secondary); }
 .kpi .delta.up { color: var(--delta-good); }
+.kpi .note { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
 ul.notes { margin: 0; padding-left: 18px; color: var(--text-primary); }
 ul.notes li { margin: 4px 0; }
 details { margin-top: 12px; }
@@ -523,6 +527,7 @@ D.kpis.forEach(k => {
   const t = el('div', 'kpi'); const lab = el('div', 'label'); lab.append(span(k.label, k.term));
   t.append(lab, el('div', 'value', k.text ?? f2(k.value)));
   if (k.delta != null) t.append(el('div', 'delta' + (k.delta > 0 ? ' up' : ''), `${k.delta > 0 ? '▲' : k.delta < 0 ? '▼' : '■'} ${sign(k.delta)} ${k.vs}`));
+  if (k.note) t.append(el('div', 'note', k.note));
   kp.append(t);
 });
 if (D.cost) {  // only when built by eval.compare after python -m eval.cost
@@ -545,7 +550,7 @@ if (D.findings.length || D.diagnosis.length) {
 
 // ---------- scorecard ----------
 {
-  const c = card('Metric scorecard', 'Average over all questions. Bar = score, black tick = threshold. Hallucination, Bias and Toxicity are violation rates: lower is better.');
+  const c = card('Metric scorecard', 'Average over all questions. Bar = score, black tick = threshold. Bias and Toxicity are violation rates: lower is better.');
   c.append(axis(2));
   let comp = null;
   D.metrics.forEach(x => {
@@ -574,7 +579,7 @@ if (m.has_graph) {
   const b = el('span'); b.append(el('span', 'dot pt after'), 'With graph');
   [a, b].forEach(s => s.firstChild.style.background = s === a ? 'var(--seq-light)' : 'var(--seq-dark)');
   lg.append(a, b); c.append(lg);
-  const hd = el('div', 'dbh'); const hc = el('div'), hf = el('div'); hc.append(span('Correctness')); hf.append(span('Faithfulness'));
+  const hd = el('div', 'dbh'); const hc = el('div'), hf = el('div'); hc.append(span('Accuracy')); hf.append(span('Faithfulness'));
   hd.append(el('div'), hc, hf); c.append(hd);
   const track = (pair, name, group) => {
     const t = el('div', 'dbt'); const [x0, x1] = pair;
@@ -589,10 +594,10 @@ if (m.has_graph) {
   };
   D.compare.forEach(g => {
     const r = el('div', 'db'); const lab = el('div', 'lab', g.group); lab.append(' '); lab.append(el('small', null, `(${g.n})`));
-    r.append(lab, track(g.correctness, 'Correctness', g.group), track(g.faithfulness, 'Faithfulness', g.group)); c.append(r);
+    r.append(lab, track(g.accuracy, 'Accuracy', g.group), track(g.faithfulness, 'Faithfulness', g.group)); c.append(r);
   });
-  c.append(tableView(['Questions', 'Correctness without graph', 'Correctness with graph', 'Faithfulness without graph', 'Faithfulness with graph'],
-    D.compare.map(g => [g.group, g.correctness[0], g.correctness[1], g.faithfulness[0], g.faithfulness[1]])));
+  c.append(tableView(['Questions', 'Accuracy without graph', 'Accuracy with graph', 'Faithfulness without graph', 'Faithfulness with graph'],
+    D.compare.map(g => [g.group, g.accuracy[0], g.accuracy[1], g.faithfulness[0], g.faithfulness[1]])));
   row.append(c);
 }
 {
@@ -620,7 +625,7 @@ if (m.has_graph) {
     const tr = el('tr'); const th = el('th', 'rl', r.type); th.append(el('span', 'muted', ` (${r.n})`)); tr.append(th);
     r.cells.forEach((x, i) => {
       const td = el('td', x.v == null ? 'na' : 'lv' + x.l, x.v == null ? '–' : f2(x.v));
-      if (x.v != null) bindTip(td, () => [f2(x.v), `${r.type} · ${D.by_type.columns[i]}`, D.by_type.metrics[i] === 'Hallucination' ? 'lower is better' : null]);
+      if (x.v != null) bindTip(td, () => [f2(x.v), `${r.type} · ${D.by_type.columns[i]}`, null]);
       tr.append(td);
     });
     t.append(tr);
@@ -721,16 +726,6 @@ if (m.has_graph) {
     tile('Entity types', k['entity types'], `${k['entity types ignoring case']} ignoring case`);
     tile('Duplicate names', (h.duplicate_entity_names || []).length);
     c.append(tiles);
-    const exp = h.expected_entities || {};
-    if (Object.keys(exp).length) {
-      c.append(el('h3', null, 'Entities from claims.csv found in the graph'));
-      Object.entries(exp).forEach(([kind, e]) => {
-        const mtr = el('div', 'meter hit'); const tr = el('div', 'mt'); const f = el('div', 'mf'); f.style.width = pct(e.found / e.expected); tr.append(f);
-        mtr.append(el('div', null, kind), tr, el('div', 'val', `${e.found}/${e.expected}`));
-        bindTip(mtr, () => [`${e.found}/${e.expected}`, `${kind} entities found`, e.missing.length ? 'missing: ' + e.missing.join(', ') : 'none missing']);
-        c.append(mtr);
-      });
-    }
   }
   row3.append(c);
 }
@@ -787,7 +782,7 @@ function renderComparison(C, root) {
       if (x.component !== comp) { comp = x.component; const h = el('div', 'comp'); h.append(span(comp)); c.append(h); }
       const r = el('div', 'brow hit cmprow');
       const lab = el('div', 'lab'); lab.append(span(x.metric)); if (x.lower) { lab.append(' '); lab.append(el('small', null, '(lower is better)')); }
-      const tr = el('div', 'track multi');
+      const tr = el('div', 'track multi'); if (runs.length > 3) tr.style.height = (8 + runs.length * 6) + 'px';
       x.values.forEach((v, i) => { if (!v) return; const b = el('div', 'bar'); b.style.width = pct(v.v); b.style.top = (4 + i * 6) + 'px'; b.style.background = col(i); tr.append(b); });
       const th = el('div', 'thr'); th.style.left = pct(x.threshold); tr.append(th);
       r.append(lab, tr, el('div', 'val', x.values.map(v => v ? f2(v.v) : '–').join(' · ')), el('div', 'stat', x.best != null ? 'best: ' + runs[x.best].short : ''));
@@ -839,18 +834,18 @@ function renderComparison(C, root) {
 
   { // every question
     const Q = C.questions;
-    const c = card('Every question, per setup', 'Click a row (or focus it and press Enter) to read each setup’s answer and the judge’s correctness reason.');
+    const c = card('Every question, per setup', 'Click a row (or focus it and press Enter) to read each setup’s answer and the final judge’s verdict.');
     c.append(legend(), scaleLegend());
     const detail = el('div', 'detail'); detail.append(el('div', 'muted', 'Select a question to compare the answers here.'));
     const show = q => {
       const ans = el('div', 'answers');
       runs.forEach((r, i) => {
-        const d = el('div'); d.style.borderLeftColor = col(i); const corr = q.cells[0][i];
-        d.append(el('strong', null, r.label), el('div', 'ds', `Correctness ${f2(corr.v)}`), el('div', null, q.answers[i] ?? '–'));
+        const d = el('div'); d.style.borderLeftColor = col(i);
+        d.append(el('strong', null, r.label), el('div', 'ds', `Verdict: ${q.verdicts[i] ?? 'n/a'}`), el('div', null, q.answers[i] ?? '–'));
         if (q.reasons[i]) d.append(el('div', 'muted', 'Judge: ' + q.reasons[i]));
         ans.append(d);
       });
-      detail.replaceChildren(el('div', 'dq', `${q.id} · ${q.type} — ${q.q}`), el('div', null, 'Reference: ' + q.reference), ans);
+      detail.replaceChildren(el('div', 'dq', `${q.id} · ${q.type} — ${q.q}`), ans);
     };
     c.append(heatTable(Q.columns, Q.rows, q => { const th = el('th', 'rl', q.id); th.append(el('span', 'muted', ' ' + q.type)); return th; },
       (tr, q) => {
@@ -921,10 +916,11 @@ function renderComparison(C, root) {
 function renderGuide(root) {
   const intro = card('How to read these reports');
   const ul = el('ul', 'notes');
-  ['Every setup answers the same questions from eval/dataset.json. An LLM judge (DeepEval) scores each part of the pipeline separately, so you can see where an answer goes wrong: finding the chunks, the graph, or writing the answer.',
-   'Scores run from 0 to 1. Higher is better, except Hallucination, Bias and Toxicity, which are violation rates (lower is better, marked ↓).',
-   'A metric passes when its average over the questions meets the threshold: ≥ 0.7 for most, ≤ 0.3 for Hallucination, ≤ 0.1 for Bias and Toxicity.',
-   'Retrieval metrics (Contextual Precision, Recall, Relevancy, Key facts) judge the retrieved text. Generation metrics (Faithfulness, Answer Relevancy, Hallucination, Correctness, Refusal) judge the answer.',
+  ['Every setup answers the same questions from eval/dataset.json, which holds only the questions: no reference answers are used anywhere. An LLM judge (DeepEval) scores each part of the pipeline separately, so you can see where an answer goes wrong: finding the chunks, the graph, or writing the answer.',
+   'Accuracy is the headline number: a final LLM judge reads the question, answer, retrieved context and all metric scores and marks each answer correct, partially correct or incorrect. Accuracy = share judged correct. It is judge-estimated, not checked against known answers.',
+   'Scores run from 0 to 1. Higher is better, except Bias and Toxicity, which are violation rates (lower is better, marked ↓).',
+   'A metric passes when its average over the questions meets the threshold: ≥ 0.7 for most, ≤ 0.1 for Bias and Toxicity.',
+   'Retrieval metrics (Contextual Relevancy, Contextual Precision) judge the retrieved text. Generation metrics (Faithfulness, Answer Relevancy, Citation Support, Graph Consistency, Accuracy) judge the answer.',
    'Each question is scored once by an LLM judge, so averages can move a few points between runs; treat differences under about 0.05 as noise.',
    'Dotted-underlined words on every tab show the definitions below when you hover or focus them.'].forEach(s => ul.append(el('li', null, s)));
   intro.append(ul); root.append(intro);

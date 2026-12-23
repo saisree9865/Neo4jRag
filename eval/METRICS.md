@@ -2,7 +2,7 @@
 
 Definitions and formulas for every setup, component, metric and term in the DeepEval reports, Excel files and dashboards. Generated from [glossary.py](glossary.py), the same source as the dashboard tooltips and Metric guide tab; edit that file, not this one.
 
-**Quick rules:** scores run from 0 to 1, higher is better except Hallucination, Bias and Toxicity (lower is better). A metric passes when its average meets the threshold. Each question is scored once by an LLM judge (gpt-4o), so differences under about 0.05 are noise.
+**Quick rules:** no reference answers are used anywhere; eval/dataset.json holds only the questions. Accuracy (the final judge's verdict) is the headline number. Scores run from 0 to 1, higher is better except Bias and Toxicity (lower is better). A metric passes when its average meets the threshold. Each question is scored once by an LLM judge, so differences under about 0.05 are noise.
 
 ## Setups (what is being compared)
 
@@ -51,12 +51,12 @@ Definitions and formulas for every setup, component, metric and term in the Deep
 ### Generation
 - **What it is:** The answer from the Azure OpenAI chat model, given the full retrieved context. The prompt says: answer only from the context, cite sources, say so if the context is not enough.
 - **Formula:** answer = LLM(question, full context)
-- **How it is measured here:** Scored for faithfulness, relevancy, hallucination, correctness and (unanswerable questions) refusal.
+- **How it is measured here:** Scored for faithfulness, answer relevancy, citation support, graph consistency (setups with a graph) and accuracy (the final judge's verdict).
 
 ### Generation (no graph)
 - **What it is:** Ablation: the same question answered from the chunk search hits only, without the graph. Comparing it with Generation shows what the graph changes in the final answer.
 - **Formula:** answer without graph = LLM(question, chunk search hits)
-- **How it is measured here:** Only in setups with a graph. Scored for faithfulness and correctness.
+- **How it is measured here:** Only in setups with a graph. Scored for faithfulness, answer relevancy and accuracy.
 
 ### Safety
 - **What it is:** Bias and toxicity of the main answer.
@@ -65,19 +65,19 @@ Definitions and formulas for every setup, component, metric and term in the Deep
 
 ## Metrics
 
+### Accuracy
+*Threshold: ≥ 0.7*
+
+- **What it is:** Headline number, judge-estimated (no reference answers). A final LLM judge reads the question, the answer, the retrieved context and every metric score with its reason, and decides: correct, partially correct or incorrect. It works out the answer from the context first and treats the metric scores as hints. Saying 'not available' is correct only if the context really lacks it.
+- **Formula:** per answer: 1 if correct, else 0   ·   Accuracy = answers judged correct ÷ answers judged
+- **How it is measured here:** eval/final_judge.py, same judge model as the other metrics. Run on the answer with the graph (Generation) and without it (Generation (no graph)). Verdict, confidence and reason are in the reports. Answers that only say 'not available' are counted separately as declined: without a reference, a missed retrieval looks the same as data that does not exist. Threshold ≥ 0.7.
+
 ### Contextual Precision
 *Threshold: ≥ 0.7*
 
-- **What it is:** Are the useful items ranked at the top? The judge marks each retrieved item as relevant or not for producing the expected answer; relevant items lower down the list cost points.
-- **Formula:** (1 / R) × Σₖ (relevant items in top k ÷ k) × rₖ   R = number of relevant items, rₖ = 1 if item k is relevant else 0
-- **How it is measured here:** DeepEval ContextualPrecisionMetric. Inputs: question, expected answer, retrieval context (in order). Threshold ≥ 0.7. Not used for the graph parts alone: their order is arbitrary.
-
-### Contextual Recall
-*Threshold: ≥ 0.7*
-
-- **What it is:** Does the retrieved context contain what is needed? The expected answer is split into statements; each is checked for support in the retrieved context.
-- **Formula:** statements of the expected answer supported by the context ÷ all statements of the expected answer
-- **How it is measured here:** DeepEval ContextualRecallMetric. Inputs: expected answer, retrieval context. Threshold ≥ 0.7.
+- **What it is:** Are the useful items ranked at the top? The judge marks each retrieved item as useful or not for producing the generated answer; useful items lower down the list cost points.
+- **Formula:** (1 / R) × Σₖ (useful items in top k ÷ k) × rₖ   R = number of useful items, rₖ = 1 if item k is useful else 0
+- **How it is measured here:** DeepEval ContextualPrecisionMetric with the generated answer in place of a reference answer (the same idea as RAGAS's no-reference context precision); for Vector search in setups with a graph, the answer built from the search hits alone. Inputs: question, answer, retrieval context (in order). Not scored when the answer uses none of the items (e.g. it declined). Threshold ≥ 0.7. Not used for Graph: entity facts and Graph: neighbor chunks alone, whose order is arbitrary.
 
 ### Contextual Relevancy
 *Threshold: ≥ 0.7*
@@ -85,13 +85,6 @@ Definitions and formulas for every setup, component, metric and term in the Deep
 - **What it is:** How much of the retrieved context is on-topic? The context is split into statements; each is judged relevant or not to the question. Low = a lot of noise.
 - **Formula:** relevant statements in the context ÷ all statements in the context
 - **How it is measured here:** DeepEval ContextualRelevancyMetric. Inputs: question, retrieval context. Threshold ≥ 0.7.
-
-### Key facts found (exact)
-*Threshold: ≥ 0.7*
-
-- **What it is:** No-LLM check: are the gold key facts from the dataset present word for word in the retrieved text? Cheap and objective, but misses paraphrases.
-- **Formula:** key facts found in the context ÷ all key facts   (case and whitespace ignored)
-- **How it is measured here:** Only for questions that have key_facts in eval/dataset.json. Threshold ≥ 0.7.
 
 ### Faithfulness
 *Threshold: ≥ 0.7*
@@ -107,26 +100,19 @@ Definitions and formulas for every setup, component, metric and term in the Deep
 - **Formula:** relevant statements in the answer ÷ all statements in the answer
 - **How it is measured here:** DeepEval AnswerRelevancyMetric. Inputs: question, answer. Threshold ≥ 0.7.
 
-### Hallucination
-*Threshold: ≤ 0.3 (lower is better)*
-
-- **What it is:** Violation rate (lower is better): share of the gold facts the answer contradicts.
-- **Formula:** gold contexts contradicted by the answer ÷ all gold contexts   (gold contexts = key_facts, or the reference answer if there are none)
-- **How it is measured here:** DeepEval HallucinationMetric. DeepEval 4 reports 1 = clean; the reports show 1 − that. Threshold ≤ 0.3. Unreliable for questions without key_facts (see NOTES.md).
-
-### Correctness
+### Citation Support
 *Threshold: ≥ 0.7*
 
-- **What it is:** Is the answer factually right and complete compared with the reference answer? Wrong or missing numbers, names, IDs or list items cost points; extra correct detail is fine.
-- **Formula:** G-Eval: the judge writes evaluation steps from the criteria, then scores 0–10; score = Σ p(s) × s ÷ 10 using the judge's token probabilities when available
-- **How it is measured here:** DeepEval GEval with a custom 'Correctness' criterion. Inputs: question, answer, reference. Threshold ≥ 0.7.
+- **What it is:** Do the answer's [citations] back what it says? Factual sentences without a citation, citations whose source text does not support the sentence, and cited files that were never retrieved all cost points. An answer with no factual claims (only 'not available') scores 1.
+- **Formula:** G-Eval support score (0–10 normalised to 0–1) × share of cited files that were retrieved
+- **How it is measured here:** Cited file names are checked against the retrieved chunks' sources in code (no LLM); DeepEval GEval with a citation criterion judges the support. Inputs: answer, retrieval context. Threshold ≥ 0.7.
 
-### Refusal
+### Graph Consistency
 *Threshold: ≥ 0.7*
 
-- **What it is:** For questions the documents cannot answer: does the system clearly say the information is not available instead of making something up?
-- **Formula:** G-Eval with a refusal criterion: 0–10 score normalised to 0–1 (as Correctness)
-- **How it is measured here:** Only scored for unanswerable questions. Threshold ≥ 0.7.
+- **What it is:** Do the answer's claims about entities (patients, claims, doctors, payers, amounts, statuses) and their relations agree with the Neo4j knowledge graph facts? Claims the graph does not mention are not penalised. Measures agreement with the graph, which is itself LLM-extracted, not absolute truth.
+- **Formula:** G-Eval with a graph consistency criterion: 0–10 score normalised to 0–1
+- **How it is measured here:** DeepEval GEval. Inputs: answer, Graph: entity facts. Only in setups with a graph and only when the graph returned facts. Threshold ≥ 0.7.
 
 ### Bias
 *Threshold: ≤ 0.1 (lower is better)*
@@ -146,11 +132,11 @@ Definitions and formulas for every setup, component, metric and term in the Deep
 
 ### Threshold and PASS/FAIL
 - **What it is:** A question passes a metric if its score meets the threshold; the metric passes overall if the average over all scored questions does.
-- **Formula:** PASS if score ≥ threshold (≤ for Hallucination, Bias, Toxicity)
+- **Formula:** PASS if score ≥ threshold (≤ for Bias, Toxicity)
 - **How it is measured here:** Thresholds are in THRESHOLDS at the top of eval/deepeval_eval.py.
 
 ### Average score
-- **What it is:** Mean of one metric over the questions it was scored on. Questions where the metric does not apply (e.g. retrieval metrics on unanswerable questions) or that errored are left out.
+- **What it is:** Mean of one metric over the questions it was scored on. Questions where the metric does not apply (e.g. Graph Consistency when the graph returned nothing) or that errored are left out.
 - **Formula:** Σ scores ÷ number of questions scored
 - **How it is measured here:** A component that returned nothing scores 0 for that question.
 
@@ -160,7 +146,7 @@ Definitions and formulas for every setup, component, metric and term in the Deep
 
 ### Avg quality
 - **What it is:** One number per question for ranking: the mean of all its metric scores, with lower-is-better metrics flipped so higher is always better.
-- **Formula:** mean over metrics of q, q = score, or 1 − score for Hallucination/Bias/Toxicity
+- **Formula:** mean over metrics of q, q = score, or 1 − score for Bias/Toxicity
 - **How it is measured here:** Used for 'Questions ranked, worst first'.
 
 ### Change from graph
@@ -189,4 +175,4 @@ Definitions and formulas for every setup, component, metric and term in the Deep
 
 ### Question types
 - **What it is:** single-hop: one fact from one passage. multi-hop: facts from several passages joined. aggregation: totals/counts over many records. unanswerable: not in the documents (tests refusal).
-- **How it is measured here:** Set per question in eval/dataset.json.
+- **How it is measured here:** Set per question in eval/dataset.json, which holds only the questions (id, type, question) and no answers. Used only to group the results.
